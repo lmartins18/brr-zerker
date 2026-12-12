@@ -59,10 +59,11 @@ canvas {
   }
 }
 
+/* [minimap] Right of the minimap (src/ui/minimap.css), which has the top-left corner */
 #feed {
   position: absolute;
   top: 12px;
-  left: 16px;
+  left: 202px;
   display: flex;
   flex-direction: column;
   gap: 4px;

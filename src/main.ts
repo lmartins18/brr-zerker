@@ -32,6 +32,7 @@ import { sfx } from './audio/sfx'; // [fx]
 import { SplatView } from './render/splatView'; // [fx]
 import { ME, Streaks } from './sim/streaks'; // [streaks]
 import { SplashView } from './ui/splash'; // [streaks]
+import { Minimap } from './ui/minimap'; // [minimap]
 
 const HORIZONTAL_FOV = 100;
 const MAX_FRAME_TIME = 0.25;
@@ -69,6 +70,7 @@ const snowballs = new Snowballs(arena);
 const combat = new Combat();
 
 const hud = new Hud();
+const minimap = new Minimap(iglooYard); // [minimap] top-left radar; minimap.setMarkers() takes pickups
 const footsteps = new Footsteps(sfx); // [fx]
 sfx.onMuteChange = (muted) => hud.feed(muted ? 'Sound off (M)' : 'Sound on (M)'); // [fx]
 account.init(); // [account] coin counter + optional login (hidden without VITE_AUTH0_* config)
@@ -407,6 +409,8 @@ if (import.meta.env.DEV) {
       streaks, // [streaks]
       splash, // [streaks]
       streakFreeze, // [streaks]
+      remoteFor, // [minimap] lets tests add a remote player
+      minimap, // [minimap]
       get session() {
         return session;
       },
@@ -550,5 +554,6 @@ renderer.setAnimationLoop((time) => {
   hud.setHealth(combat.health, combat.maxHealth); // [abilities] catches Snowpack expiry; no-op when unchanged
   hud.setPack(combat.snowpack.stacks, combat.snowpack.fraction); // [abilities]
   hud.setAbility(player.ability && ABILITY[player.ability].name, player.abilityCooldown); // [abilities]
+  minimap.update(player, remotes, now, input.yaw); // [minimap] input.yaw: same look the camera uses this frame
   renderer.render(scene, camera);
 });
