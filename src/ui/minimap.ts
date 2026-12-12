@@ -158,7 +158,7 @@ export class Minimap {
     const y = this.radius + p.y;
     ctx.globalAlpha = outside ? 0.6 : 1;
     if (remote.frozen) {
-      this.drawSnowflake(x, y, (outside ? 3.5 : 4.5) * this.dpr);
+      this.drawSnowflake(x, y, (outside ? 4 : 5.5) * this.dpr);
     } else {
       ctx.beginPath();
       ctx.arc(x, y, (outside ? 3 : 4) * this.dpr, 0, TAU);
@@ -241,7 +241,7 @@ export class Minimap {
   }
 
   private resize() {
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.dpr = Math.min(window.devicePixelRatio || 1, 3);
     const css = this.element.clientWidth;
     const size = Math.round(css * this.dpr);
     if (size === this.size) return;
