@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Hello } from './protocol';
 
-const PENGUIN = { character: 'penguin', skin: 'classic', hat: 'none', neck: 'none' } as const;
-const BEAR = { character: 'bear', skin: 'classic', hat: 'none', neck: 'none' } as const;
+const PENGUIN = { character: 'penguin', skin: 'classic', hat: 'none', neck: 'none', jacket: 'none', boots: 'none' } as const;
+const BEAR = { character: 'bear', skin: 'classic', hat: 'none', neck: 'none', jacket: 'none', boots: 'none' } as const;
 
 interface FakeAction {
   send: ReturnType<typeof vi.fn>;
@@ -41,6 +41,9 @@ const events = () => ({
   onThrow: vi.fn(),
   onHit: vi.fn(),
   onFreeze: vi.fn(),
+  onPickup: vi.fn(),
+  onPickupSync: vi.fn(),
+  pickupSnapshot: () => ({ left: [] }),
 });
 
 describe('Session hello', () => {
@@ -66,6 +69,17 @@ describe('Session hello', () => {
     new Session('room', { name: 'Ana', look: PENGUIN }, handlers);
     fake.actions.get('hello')!.receive!({ name: 'Bo', look: { character: 'yeti' } }, { peerId: 'p1' });
     expect(handlers.onHello).toHaveBeenCalledWith('p1', { name: 'Bo', look: { character: 'yeti' } });
+  });
+});
+
+describe('Session pickups', () => {
+  beforeEach(() => fake.actions.clear());
+
+  it('sends a joining peer the real pickup snapshot (never undefined)', () => {
+    const handlers = { ...events(), pickupSnapshot: () => ({ left: [0, 12.5, 0] }) };
+    new Session('room', { name: 'Ana', look: PENGUIN }, handlers);
+    fake.peerJoin!({ peerId: 'p1' });
+    expect(fake.actions.get('pickupSync')!.send).toHaveBeenLastCalledWith({ left: [0, 12.5, 0] }, { target: 'p1' });
   });
 });
 

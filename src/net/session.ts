@@ -1,5 +1,5 @@
 import { joinRoom } from 'trystero';
-import type { FreezeEvent, HitEvent, Hello, ThrowEvent } from './protocol';
+import type { FreezeEvent, HitEvent, Hello, PickupEvent, PickupSyncEvent, ThrowEvent } from './protocol';
 
 const LIVE_APP_ID = 'brr-zerker.lmartins18.com';
 
@@ -23,6 +23,12 @@ export interface SessionEvents {
   onThrow(peerId: string, event: ThrowEvent): void;
   onHit(peerId: string, event: HitEvent): void;
   onFreeze(peerId: string, event: FreezeEvent): void;
+  onPickup(peerId: string, event: PickupEvent): void;
+  onPickupSync(peerId: string, event: PickupSyncEvent): void;
+  /** What to tell a peer who just joined about the pickups. */
+  pickupSnapshot(): PickupSyncEvent;
+  /** [match] The match state (round, phase, clock, scores); untrusted, check it with parseMatch. */
+  onMatch?(peerId: string, data: unknown): void;
 }
 
 type Room = ReturnType<typeof joinRoom>;
@@ -68,6 +74,9 @@ export class Session {
   private readonly throwAction;
   private readonly hit;
   private readonly freeze;
+  private readonly pickup;
+  private readonly pickupSync;
+  private readonly match; // [match]
   private profile: Hello;
   private closed = false;
   /** Peers that left; a movement packet still in flight from them must not bring them back as a ghost. */
@@ -81,7 +90,8 @@ export class Session {
       get: (target, key: keyof SessionEvents) =>
         (peerId: string, ...args: unknown[]) => {
           if (this.closed || this.departed.has(peerId)) return;
-          (target[key] as (...a: unknown[]) => void)(peerId, ...args);
+          // Returns the handler's value: pickupSnapshot() answers with the snapshot to send (was always undefined)
+          return (target[key] as ((...a: unknown[]) => unknown) | undefined)?.(peerId, ...args);
         },
     });
     // Trystero needs WebCrypto, which browsers only expose on https (or localhost); stay solo otherwise
@@ -91,18 +101,26 @@ export class Session {
     this.throwAction = this.room.makeAction<ThrowEvent>('throw');
     this.hit = this.room.makeAction<HitEvent>('hit');
     this.freeze = this.room.makeAction<FreezeEvent>('freeze');
+    this.pickup = this.room.makeAction<PickupEvent>('pickup');
+    this.pickupSync = this.room.makeAction<PickupSyncEvent>('pickupSync');
+    this.match = this.room.makeAction<object>('match'); // [match]
 
     this.hello.onMessage((data, { peerId }) => events.onHello(peerId, data));
     this.state.onMessage((data, { peerId }) => events.onState(peerId, data));
     this.throwAction.onMessage((data, { peerId }) => events.onThrow(peerId, data));
     this.hit.onMessage((data, { peerId }) => events.onHit(peerId, data));
     this.freeze.onMessage((data, { peerId }) => events.onFreeze(peerId, data));
+    this.pickup.onMessage((data, { peerId }) => events.onPickup(peerId, data));
+    this.pickupSync.onMessage((data, { peerId }) => events.onPickupSync(peerId, data));
+    this.match.onMessage((data, { peerId }) => events.onMatch?.(peerId, data)); // [match]
 
     this.room.onPeerJoin(({ peerId }) => {
       this.departed.delete(peerId);
       this.openFastChannel(peerId, events);
       events.onPeerJoin(peerId);
       void this.hello.send(this.profile, { target: peerId });
+      // The snapshot provider is called on `handlers` directly: the filtering proxy above drops return values
+      void this.pickupSync.send(handlers.pickupSnapshot(), { target: peerId });
     });
     this.room.onPeerLeave(({ peerId }) => {
       this.fast.get(peerId)?.close();
@@ -156,6 +174,16 @@ export class Session {
 
   sendFreeze(event: FreezeEvent) {
     void this.freeze.send(event);
+  }
+
+  sendPickup(event: PickupEvent) {
+    void this.pickup.send(event);
+  }
+
+  /** [match] The match state, to everyone or to one player (a late joiner, or the host). */
+  sendMatch(state: object, target?: string) {
+    if (this.closed) return;
+    void this.match.send(state, target ? { target } : undefined).catch(() => {});
   }
 
   private openFastChannel(peerId: string, events: SessionEvents) {

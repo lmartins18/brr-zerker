@@ -1,25 +1,23 @@
 // HTML for the locker's changing parts. Pure functions: loadout in, markup out.
 
 import { CHARACTERS, getCharacter, type Character, type CharacterId } from '../content/characters';
-import { HATS, NECKS, type CosmeticItem } from '../content/cosmetics';
+import { COSMETICS, type CosmeticItem, type Slot } from '../content/cosmetics';
+import { lookFromLoadout } from '../content/look';
 import type { Look } from '../render/characters';
 import type { Loadout } from './loadout';
 import { thumbnail } from './thumbnails';
 
-export type Tab = 'skin' | 'hat' | 'neck';
+export type Tab = 'skin' | Slot;
 
 export const TABS: { id: Tab; name: string }[] = [
   { id: 'skin', name: 'Skin' },
   { id: 'hat', name: 'Hat' },
   { id: 'neck', name: 'Neck' },
+  { id: 'jacket', name: 'Jacket' },
+  { id: 'boots', name: 'Boots' },
 ];
 
-export const lookOf = (l: Loadout, character: CharacterId = l.character): Look => ({
-  character,
-  skin: l.skins[character],
-  hat: l.hat,
-  neck: l.neck,
-});
+export const lookOf = (l: Loadout, character: CharacterId = l.character): Look => lookFromLoadout({ ...l, character });
 
 const img = (look: Look) => `<img src="${thumbnail(look)}" alt="" draggable="false">`;
 
@@ -65,7 +63,7 @@ export function tabsHTML(active: Tab): string {
 
 export function optionsHTML(tab: Tab, l: Loadout): string {
   const items: CosmeticItem[] =
-    tab === 'skin' ? getCharacter(l.character).skins : tab === 'hat' ? HATS : NECKS;
+    tab === 'skin' ? getCharacter(l.character).skins : COSMETICS[tab];
   const current = tab === 'skin' ? l.skins[l.character] : l[tab];
 
   return items

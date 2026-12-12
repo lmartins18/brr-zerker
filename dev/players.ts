@@ -15,6 +15,8 @@ const mode = params.get('mode') ?? 'idle';
 const speed = Number(params.get('speed') ?? 6);
 const hat = params.get('hat') ?? 'none';
 const neck = params.get('neck') ?? 'none';
+const jacket = params.get('jacket') ?? 'none';
+const boots = params.get('boots') ?? 'none';
 const ids = (params.get('only') ?? 'penguin,bear,snowman,flint,pelt,ridge').split(',');
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -36,7 +38,7 @@ const SPACING = 2.4;
 const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
 const players = ids.map((character, i) => {
   const base = new THREE.Vector3((i - (ids.length - 1) / 2) * SPACING, 0, 0);
-  const view = new PlayerView(character, parseLook({ character, hat, neck }));
+  const view = new PlayerView(character, parseLook({ character, hat, neck, jacket, boots }));
   scene.add(view.group);
   scene.add(new THREE.ArrowHelper(forward, base.clone().setY(0.03), 1.3, 0xd02020, 0.3, 0.2));
   const pose = { visible: true, position: base.clone(), yaw, crouching: mode === 'crouch', frozen: false };

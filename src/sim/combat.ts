@@ -6,13 +6,20 @@ export const COMBAT = {
   snowballDamage: 20,
   /** Range a received hit's damage is clamped to, so a bad or hostile peer can't one-shot anyone. */
   minHitDamage: 5,
-  maxHitDamage: 60,
+  /** [weapons] Avalanche direct hit (90) under Brr-zerk (×3). */
+  maxHitDamage: 270,
   /** Horizontal push from a hit, in m/s. */
   knockbackSpeed: 7,
   /** Minimum upward speed after a hit, so the push isn't eaten by ground friction. */
   knockbackLift: 3,
   freezeTime: 2,
   spawnProtection: 1.5,
+  /** [powerups] Thermos overheal cap and how fast health above max drains back (SPEC §5.1). */
+  overhealMax: 200,
+  overhealDecay: 1,
+  /** [powerups] Armor ("Layers") cap and the share of each hit it soaks up. */
+  maxArmor: 100,
+  armorAbsorb: 2 / 3,
 } as const;
 
 export type HitResult = 'ignored' | 'hurt' | 'frozen';
@@ -29,6 +36,8 @@ export class Combat {
   health: number;
   frozenFor = 0;
   protectedFor = 0;
+  /** [powerups] Armor ("Layers"): soaks 2/3 of each hit until it runs out. Lost on freeze. */
+  armor = 0;
   /** Snowman passive: hits taken add Snowpack stacks. */
   packItOn = false;
   readonly snowpack = new Snowpack();
@@ -61,8 +70,25 @@ export class Combat {
     this.snowpack.clear();
   }
 
+  /** [powerups] Hot Cocoa heals up to max; Thermos (overheal) can go above it, up to COMBAT.overhealMax. */
+  heal(amount: number, overheal = false) {
+    if (this.frozen) return;
+    const cap = overheal ? Math.max(this.maxHealth, COMBAT.overhealMax) : this.maxHealth;
+    if (this.health < cap) this.health = Math.min(cap, this.health + amount);
+  }
+
+  /** [powerups] Scarf / Parka. */
+  addArmor(amount: number) {
+    if (this.frozen) return;
+    this.armor = Math.min(COMBAT.maxArmor, this.armor + amount);
+  }
+
   takeHit(damage: number): HitResult {
     if (this.frozen || this.protectedFor > 0) return 'ignored';
+    // [powerups] Armor soaks its share first
+    const soaked = Math.min(this.armor, damage * COMBAT.armorAbsorb);
+    this.armor -= soaked;
+    damage -= soaked;
     // Damage lands before any Snowpack bonus, so focused fire still wins
     this.health = Math.max(0, this.health - damage);
     if (this.health > 0) {
@@ -72,6 +98,7 @@ export class Combat {
       return 'hurt';
     }
     this.snowpack.clear();
+    this.armor = 0; // [powerups]
     this.frozenFor = COMBAT.freezeTime;
     return 'frozen';
   }
@@ -81,12 +108,26 @@ export class Combat {
     this.protectedFor = Math.max(0, this.protectedFor - dt);
     // Expired stacks take their temporary health with them
     if (this.snowpack.tick(dt)) this.health = Math.min(this.health, this.maxHealth);
+    // [powerups] Overheal (above max plus any Snowpack health) drains back to max
+    const ceiling = this.maxHealth + this.snowpack.stacks * SNOWPACK.healthPerStack;
+    if (!this.frozen && this.health > ceiling) {
+      this.health = Math.max(ceiling, this.health - COMBAT.overhealDecay * dt);
+    }
     if (!this.frozen) return false;
     this.frozenFor = Math.max(0, this.frozenFor - dt);
     if (this.frozen) return false;
     this.health = this.maxHealth;
     this.protectedFor = COMBAT.spawnProtection;
     return true;
+  }
+
+  /** [match] A new round: thawed, full health, spawn protection. */
+  reset() {
+    this.frozenFor = 0;
+    this.snowpack.clear();
+    this.armor = 0;
+    this.health = this.maxHealth;
+    this.protectedFor = COMBAT.spawnProtection;
   }
 
   /** Throwing gives up spawn protection. */

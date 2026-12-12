@@ -14,6 +14,12 @@ const CLIPS: Record<string, string> = {
   unfreezable: 'unfreezable',
   avalanche: 'avalanche',
   icebreaker: 'icebreaker',
+  // [match] Match flow
+  matchover: 'match-over',
+  winner: 'winner',
+  oneminuteremaining: 'one-minute',
+  fight: 'fight',
+  newround: 'round',
 };
 
 /** Every clip, for preloading. */

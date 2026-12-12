@@ -1,8 +1,8 @@
-// Polar Bear: a hulking warrior. Wolf-pelt mantle and cape, ice pauldron, scar.
+// Polar Bear: a hulking warrior. Ice pauldron, scar.
 
 import * as THREE from 'three';
 import type { Skin } from '../../content/characters';
-import { emptyRig, furRing, limb, lumpy, mat, part, sternEyes, type Built } from './parts';
+import { emptyRig, limb, lumpy, mat, part, sternEyes, type Built } from './parts';
 
 export function buildBear(s: Skin): Built {
   const g = new THREE.Group();
@@ -45,18 +45,17 @@ export function buildBear(s: Skin): Built {
     part(g, new THREE.ConeGeometry(0.06, 0.3, 6), ice, { pos: [x, y, 0], rot: [0, 0, rz] });
   }
 
-  // Pelt mantle over the shoulders, cape down the back, shaggy hem
-  furRing(g, { y: 1.62, radius: 0.6, count: 16, size: 0.2, color: s.fur, seed: 21, squash: 0.8 });
-  furRing(g, { y: 1.48, radius: 0.7, count: 14, size: 0.18, color: s.fur, seed: 22, squash: 0.8 });
-  part(g, new THREE.CylinderGeometry(0.68, 0.86, 1.05, 18, 1, true, Math.PI / 2, Math.PI), mat(s.fur, { double: true, rough: 1 }), {
-    pos: [0, 1.04, -0.06],
-  });
-  furRing(g, { y: 0.54, radius: 0.84, count: 9, size: 0.13, color: s.fur, seed: 23, arc: 0.48 });
-
   return {
     root: g,
     head: { pos: [0, 2.16, 0.12], w: 0.68 },
     neck: { pos: [0, 1.56, 0.1], w: 1.2 },
     rig,
+    feet: { pos: [0.3, 0, 0.1], w: 0.42 },
+    torso: {
+      profile: [[0.55, 0.55], [1.05, 0.7], [1.52, 0.54]],
+      z: 0.02,
+      depth: 1,
+      sleeve: { pos: [0.8, 1.02, 0.06], rot: [0.15, 0, 0.28], r: 0.2, len: 0.5 },
+    },
   };
 }

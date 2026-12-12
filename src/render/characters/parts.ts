@@ -2,6 +2,7 @@
 // Units: metres, feet on y=0, facing +z.
 
 import * as THREE from 'three';
+import type { JacketFit } from './streetwear';
 
 export type V3 = [number, number, number];
 
@@ -16,6 +17,8 @@ export interface Built {
   head: Anchor; // top of the head
   neck: Anchor;
   rig: Rig;
+  feet: Anchor; // right foot (+x); the left is mirrored
+  torso: JacketFit;
 }
 
 /** A joint the in-game view swings: rotate `joint` about x to swing the limb forward and back. */

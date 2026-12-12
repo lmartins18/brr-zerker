@@ -6,6 +6,10 @@ const CHUNK_GRAVITY = 14;
 const CHUNK_LIFE = 0.5;
 
 const MAX_DECALS = 48;
+const SHOCK_POOL = 6;
+const SHOCK_LIFE = 0.7;
+const SHOCK_DOME = new THREE.SphereGeometry(1, 20, 12);
+const SHOCK_RING = new THREE.RingGeometry(0.82, 1, 48);
 const DECAL_RADIUS = 0.42;
 const DECAL_LIFE = 5;
 /** Decals pop to full size this fast, then shrink away over their last FADE seconds. */
@@ -35,6 +39,8 @@ export class SplatView {
   private readonly decals: THREE.InstancedMesh;
 
   // Chunk state as flat arrays: position, velocity, rotation, and age/life/size/floor height
+  private readonly shocks: { dome: THREE.Mesh; ring: THREE.Mesh; flash: THREE.Mesh; age: number; radius: number }[] = [];
+  private nextShock = 0;
   private readonly chunkPos = new Float32Array(MAX_CHUNKS * 3);
   private readonly chunkVel = new Float32Array(MAX_CHUNKS * 3);
   private readonly chunkRot = new Float32Array(MAX_CHUNKS * 4);
@@ -55,6 +61,26 @@ export class SplatView {
   private liveDecals = 0;
 
   constructor(scene: THREE.Scene) {
+    for (let i = 0; i < SHOCK_POOL; i++) {
+      const dome = new THREE.Mesh(
+        SHOCK_DOME,
+        new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0, depthWrite: false }),
+      );
+      const ring = new THREE.Mesh(
+        SHOCK_RING,
+        new THREE.MeshBasicMaterial({ color: 0x5fb8f0, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }),
+      );
+      // Bright core flash: reads against snow where the pale dome alone doesn't
+      const flash = new THREE.Mesh(
+        SHOCK_DOME,
+        new THREE.MeshBasicMaterial({ color: 0xe8fbff, transparent: true, opacity: 0, depthWrite: false }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      dome.visible = ring.visible = flash.visible = false;
+      dome.frustumCulled = ring.frustumCulled = flash.frustumCulled = false;
+      scene.add(dome, ring, flash);
+      this.shocks.push({ dome, ring, flash, age: 0, radius: 1 });
+    }
     this.chunks = new THREE.InstancedMesh(
       new THREE.IcosahedronGeometry(CHUNK_RADIUS, 0),
       // Emissive lift keeps chunks reading as bright snow rather than grey rocks on their shaded side
@@ -91,8 +117,45 @@ export class SplatView {
     this.burst(point, normal, 16, 1.8, 2.6, 1.1, -Infinity);
   }
 
+  /** Launcher or bomb blast: snow flung in every direction, a shockwave dome and a ring rolling over the ground. */
+  explosion(point: THREE.Vector3, radius: number) {
+    this.burst(point, UP, 70, radius * 1.6, radius * 2.2, 1.7, -Infinity);
+    this.burst(point, UP, 30, radius * 2.6, radius * 0.8, 1.2, -Infinity);
+    const shock = this.shocks[this.nextShock];
+    this.nextShock = (this.nextShock + 1) % this.shocks.length;
+    shock.age = 0;
+    shock.radius = radius;
+    shock.dome.position.copy(point);
+    shock.flash.position.copy(point);
+    shock.ring.position.set(point.x, Math.max(point.y - 0.9, 0.05), point.z);
+    shock.dome.visible = shock.ring.visible = shock.flash.visible = true;
+  }
+
   /** Advance and draw. Call once per rendered frame. */
+  private updateShocks(dt: number) {
+    for (const shock of this.shocks) {
+      if (!shock.dome.visible) continue;
+      shock.age += dt;
+      const t = shock.age / SHOCK_LIFE;
+      if (t >= 1) {
+        shock.dome.visible = shock.ring.visible = shock.flash.visible = false;
+        continue;
+      }
+      // Fast out, slow settle; fades as it grows
+      const grow = 1 - (1 - t) * (1 - t) * (1 - t);
+      shock.dome.scale.setScalar(0.3 + shock.radius * 0.9 * grow);
+      shock.ring.scale.setScalar(0.3 + shock.radius * 1.4 * grow);
+      (shock.dome.material as THREE.MeshBasicMaterial).opacity = 0.6 * (1 - t);
+      (shock.ring.material as THREE.MeshBasicMaterial).opacity = 0.85 * (1 - t);
+      // The flash pops in the first fifth of the blast, then is gone
+      const pop = Math.max(0, 1 - t * 5);
+      shock.flash.scale.setScalar(0.4 + shock.radius * 0.45 * (1 - pop * 0.5));
+      (shock.flash.material as THREE.MeshBasicMaterial).opacity = 0.9 * pop;
+    }
+  }
+
   update(dt: number) {
+    this.updateShocks(dt);
     if (this.liveChunks > 0) this.updateChunks(dt);
     if (this.liveDecals > 0) this.updateDecals(dt);
   }

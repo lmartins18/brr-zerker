@@ -23,6 +23,8 @@ export class KeyboardMouse implements InputDevice {
   private pendingDodge: { x: number; z: number } | null = null;
   private pendingFire = false;
   private pendingAbility = false;
+  private fireHeld = false;
+  private pendingWeapon: number | 'next' | 'prev' | undefined;
 
   constructor(target: HTMLElement) {
     this.target = target;
@@ -31,6 +33,7 @@ export class KeyboardMouse implements InputDevice {
     });
     document.addEventListener('pointerlockchange', () => {
       if (!this.locked) this.held.clear();
+      if (!this.locked) this.fireHeld = false;
       this.onActiveChange?.(this.locked);
     });
     document.addEventListener('mousemove', (e) => {
@@ -39,8 +42,19 @@ export class KeyboardMouse implements InputDevice {
       this.pitch = clampPitch(this.pitch - e.movementY * SENSITIVITY);
     });
     document.addEventListener('mousedown', (e) => {
-      if (this.locked && e.button === 0) this.pendingFire = true;
+      if (this.locked && e.button === 0) this.pendingFire = this.fireHeld = true;
     });
+    document.addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.fireHeld = false;
+    });
+    // Mouse wheel cycles weapons
+    document.addEventListener(
+      'wheel',
+      (e) => {
+        if (this.locked && e.deltaY !== 0) this.pendingWeapon = e.deltaY > 0 ? 'next' : 'prev';
+      },
+      { passive: true },
+    );
     document.addEventListener('keydown', (e) => this.onKeyDown(e));
     document.addEventListener('keyup', (e) => this.held.delete(e.code));
   }
@@ -58,6 +72,8 @@ export class KeyboardMouse implements InputDevice {
       crouch: this.held.has('KeyC'),
       dodge: this.pendingDodge,
       fire: this.pendingFire,
+      fireHeld: this.fireHeld,
+      weapon: this.pendingWeapon,
       ability: this.pendingAbility,
       yaw: this.yaw,
       pitch: this.pitch,
@@ -65,6 +81,7 @@ export class KeyboardMouse implements InputDevice {
     this.pendingDodge = null;
     this.pendingFire = false;
     this.pendingAbility = false;
+    this.pendingWeapon = undefined;
     return frame;
   }
 
@@ -101,6 +118,10 @@ export class KeyboardMouse implements InputDevice {
       }
     }
     if (e.code === 'KeyE') this.pendingAbility = true;
+    // Number keys 1–6 pick a weapon slot; Q swaps to the previous one
+    const digit = /^Digit([1-6])$/.exec(e.code);
+    if (digit) this.pendingWeapon = Number(digit[1]) - 1;
+    if (e.code === 'KeyQ') this.pendingWeapon = 'prev';
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
       const move = this.moveAxes();
       this.pendingDodge = move.x || move.z ? move : { x: 0, z: 1 };

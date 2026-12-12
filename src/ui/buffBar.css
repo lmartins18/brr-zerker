@@ -1,0 +1,94 @@
+/* [powerups] Armor ("Layers") sits just above the health bar */
+#armor {
+  position: absolute;
+  left: 16px;
+  bottom: 42px;
+  width: 180px;
+  height: 7px;
+  border-radius: 4px;
+  background: rgba(16, 36, 56, 0.25);
+  overflow: hidden;
+}
+
+#armor[hidden] {
+  display: none;
+}
+
+#armor .armor-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #c9a46a, #f3e2bf);
+  transition: width 0.15s ease-out;
+}
+
+/* Power-up timers, top centre */
+#buffs {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  pointer-events: none;
+}
+
+#buffs .buff {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
+}
+
+/* Remaining time drains as a lighter band behind the text */
+#buffs .buff::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: calc(var(--left, 1) * 100%);
+  background: rgba(255, 255, 255, 0.22);
+  z-index: -1;
+}
+
+#buffs .buff-brrzerk {
+  background: #c8321f;
+}
+
+#buffs .buff-whiteout {
+  background: #6f8fa8;
+}
+
+#buffs .buff-sugarrush {
+  background: #d9488f;
+}
+
+#buffs .buff.ending {
+  animation: buff-ending 0.5s ease-in-out infinite alternate;
+}
+
+@keyframes buff-ending {
+  to {
+    opacity: 0.45;
+  }
+}
+
+.brr-touch #armor {
+  top: calc(var(--safe-top, 0px) + 29px);
+  left: calc(var(--safe-left, 0px) + 16px);
+  bottom: auto;
+  height: 5px;
+}
+
+.brr-touch #buffs {
+  top: calc(var(--safe-top, 0px) + 8px);
+}
+
+.brr-touch #buffs .buff {
+  font-size: 11px;
+  padding: 3px 8px;
+}

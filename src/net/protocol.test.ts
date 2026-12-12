@@ -23,4 +23,12 @@ describe('state packet', () => {
     expect(decodeState(encodeState(1, zero, zero, 0, 0, false, false, 100, 99))!.stacks).toBe(7);
     expect(decodeState(encodeState(1, zero, zero, 0, 0, false, false, 100, -2))!.stacks).toBe(0);
   });
+
+  // [powerups]
+  it('round-trips the Whiteout and Brr-zerk flags without disturbing stacks', () => {
+    const state = decodeState(encodeState(1, zero, zero, 0, 0, true, false, 100, 7, true, true))!;
+    expect(state).toMatchObject({ crouching: true, stacks: 7, invisible: true, brrzerk: true });
+    const plain = decodeState(encodeState(1, zero, zero, 0, 0, false, false, 100, 3))!;
+    expect(plain).toMatchObject({ stacks: 3, invisible: false, brrzerk: false });
+  });
 });

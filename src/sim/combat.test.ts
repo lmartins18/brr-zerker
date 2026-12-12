@@ -39,3 +39,24 @@ describe('Combat', () => {
     expect(combat.takeHit(COMBAT.snowballDamage)).toBe('hurt');
   });
 });
+
+// [powerups]
+describe('Combat armor', () => {
+  it('soaks 2/3 of each hit until it runs out', () => {
+    const combat = new Combat();
+    combat.addArmor(25);
+    combat.takeHit(30);
+    expect(combat.armor).toBe(5);
+    expect(combat.health).toBe(COMBAT.maxHealth - 10);
+    combat.takeHit(30);
+    expect(combat.armor).toBe(0);
+    expect(combat.health).toBe(COMBAT.maxHealth - 10 - 25);
+  });
+
+  it('is lost on freeze', () => {
+    const combat = new Combat();
+    combat.addArmor(10);
+    while (combat.takeHit(COMBAT.maxHitDamage) !== 'frozen');
+    expect(combat.armor).toBe(0);
+  });
+});

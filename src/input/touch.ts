@@ -5,12 +5,10 @@ import { type Axes, dodgeDirection, followCenter, lookDelta, stickAxes } from '.
 
 /** How far the thumb travels from the stick's center to reach full speed, in CSS pixels. */
 const STICK_RADIUS = 60;
-/** Holding Fire keeps throwing, one snowball every this many ticks (about 3 a second). */
-const FIRE_REPEAT_TICKS = 18;
 /** A Crouch press held longer than this acts like holding C: let go and you stand up. A quick tap toggles. */
 const CROUCH_HOLD_MS = 300;
 
-type Button = 'fire' | 'jump' | 'dodge' | 'crouch' | 'ability';
+type Button = 'fire' | 'jump' | 'dodge' | 'crouch' | 'ability' | 'weapon';
 type Role = 'stick' | 'look' | Button;
 
 const BUTTONS: { button: Button; label: string }[] = [
@@ -19,10 +17,12 @@ const BUTTONS: { button: Button; label: string }[] = [
   { button: 'dodge', label: 'Dodge' },
   { button: 'crouch', label: 'Crouch' },
   { button: 'ability', label: 'Ability' },
+  { button: 'weapon', label: 'Swap' },
 ];
 
 const HINTS =
   'Left thumb: move · Right side: drag to look · Fire: tap to throw, hold to keep throwing, drag to aim · ' +
+  'Swap: next weapon · ' +
   'Jump: hold to bunny hop · Dodge goes the way you move · Crouch: tap to toggle, hold to slide · ' +
   'Drag from any button to keep aiming';
 
@@ -63,7 +63,7 @@ export class TouchControls implements InputDevice {
   private pendingDodge: Axes | null = null;
   private pendingFire = false;
   private pendingAbility = false;
-  private fireTicks = 0;
+  private pendingWeapon = false;
 
   constructor(target: HTMLElement) {
     document.documentElement.classList.add('brr-touch');
@@ -126,16 +126,16 @@ export class TouchControls implements InputDevice {
   }
 
   sample(): InputFrame {
-    let fire = this.pendingFire;
-    if (!fire && this.isHeld('fire') && ++this.fireTicks >= FIRE_REPEAT_TICKS) fire = true;
-    if (fire) this.fireTicks = 0;
+    // Holding Fire keeps firing at the weapon's own rate (the arsenal decides)
     const frame: InputFrame = {
       moveX: this.stick.x,
       moveZ: this.stick.z,
       jump: this.isHeld('jump'),
       crouch: this.crouch,
       dodge: this.pendingDodge,
-      fire,
+      fire: this.pendingFire,
+      fireHeld: this.isHeld('fire'),
+      weapon: this.pendingWeapon ? 'next' : undefined,
       ability: this.pendingAbility,
       yaw: this.yaw,
       pitch: this.pitch,
@@ -143,6 +143,7 @@ export class TouchControls implements InputDevice {
     this.pendingDodge = null;
     this.pendingFire = false;
     this.pendingAbility = false;
+    this.pendingWeapon = false;
     return frame;
   }
 
@@ -216,6 +217,8 @@ export class TouchControls implements InputDevice {
       this.pendingFire = true;
     } else if (button === 'ability') {
       this.pendingAbility = true;
+    } else if (button === 'weapon') {
+      this.pendingWeapon = true;
     } else if (button === 'dodge') {
       this.pendingDodge = dodgeDirection(this.stick);
     } else if (button === 'crouch') {
@@ -228,7 +231,6 @@ export class TouchControls implements InputDevice {
 
   private release(button: Button) {
     this.held.set(button, Math.max(0, (this.held.get(button) ?? 0) - 1));
-    if (button === 'fire' && !this.isHeld('fire')) this.fireTicks = 0;
     if (button === 'crouch' && this.crouchPressTurnedOn && performance.now() - this.crouchPressedAt > CROUCH_HOLD_MS) {
       this.crouch = false;
     }
@@ -278,7 +280,7 @@ export class TouchControls implements InputDevice {
     this.crouch = false;
     this.pendingDodge = null;
     this.pendingFire = false;
-    this.fireTicks = 0;
+    this.pendingWeapon = false;
     this.resetStick();
     this.updateButtons();
     this.root.classList.toggle('playing', active);

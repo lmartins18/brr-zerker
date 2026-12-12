@@ -6,6 +6,8 @@
 #   python3 -m venv /tmp/tts && /tmp/tts/bin/pip install edge-tts
 #   EDGE_TTS=/tmp/tts/bin/edge-tts tools/announcer/generate.sh
 #
+# Only some clips:  ONLY="match-over winner" tools/announcer/generate.sh
+#
 # Another voice:  VOICE=en-US-GuyNeural PITCH=-20Hz RATE=-5% tools/announcer/generate.sh
 #   (edge-tts --list-voices lists them; deep English males: en-US-ChristopherNeural, en-US-GuyNeural,
 #    en-US-RogerNeural, en-US-SteffanNeural, en-GB-RyanNeural, en-AU-WilliamMultilingualNeural)
@@ -40,6 +42,11 @@ CLIPS=(
   "unfreezable|Unfreezable!"
   "avalanche|Avalanche! Ho ho ho!"
   "icebreaker|Icebreaker!"
+  "match-over|Match over!"
+  "winner|Winner! Ho ho ho!"
+  "one-minute|One minute remaining!"
+  "fight|Fight!"
+  "round|New round!"
 )
 
 # Trim leading/trailing silence, then shape: rumble cut, a warm boom around 140 Hz, presence at 3 kHz,
@@ -55,6 +62,7 @@ mkdir -p "$OUT"
 for entry in "${CLIPS[@]}"; do
   name="${entry%%|*}"
   text="${entry#*|}"
+  if [[ -n "${ONLY:-}" && " $ONLY " != *" $name "* ]]; then continue; fi
   "$EDGE_TTS" --voice "$VOICE" --rate="$RATE" --pitch="$PITCH" --text "$text" --write-media "$TMP/$name.raw.mp3" 2>/dev/null
   ffmpeg -v error -y -i "$TMP/$name.raw.mp3" -af "$SHAPE" -ac 1 -ar 24000 -c:a pcm_s16le "$TMP/$name.wav"
   # Peak-normalize to -1 dBFS

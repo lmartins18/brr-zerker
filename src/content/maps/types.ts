@@ -1,3 +1,5 @@
+import type { PickupKind } from '../pickups';
+
 export type Vec3Tuple = [number, number, number];
 
 export interface Block {
@@ -35,6 +37,13 @@ export interface SpawnPoint {
   yaw: number;
 }
 
+/** Where a weapon, health, armor, ammo or power-up spawns. */
+export interface PickupSpot {
+  /** Floor position under the pickup. */
+  pos: Vec3Tuple;
+  kind: PickupKind;
+}
+
 export interface MapData {
   name: string;
   blocks: Block[];
@@ -42,6 +51,8 @@ export interface MapData {
   ice: IceZone[];
   jumpPads: JumpPad[];
   spawns: SpawnPoint[];
+  /** Optional so small test maps can leave it out. */
+  pickups?: PickupSpot[];
   /** Players who fall below this height respawn. */
   killY: number;
 }

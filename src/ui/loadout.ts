@@ -1,14 +1,12 @@
 import { CHARACTERS, type CharacterId } from '../content/characters';
-import { HATS, NECKS } from '../content/cosmetics';
+import { SLOTS, cosmeticId, type Slot } from '../content/cosmetics';
 
 const KEY = 'brr-zerker:loadout';
 const VERSION = 2; // bumped: 3D roster and new cosmetics
 
-export interface Loadout {
+export interface Loadout extends Record<Slot, string> {
   character: CharacterId;
   skins: Record<CharacterId, string>; // chosen skin per character
-  hat: string;
-  neck: string;
 }
 
 function defaults(): Loadout {
@@ -17,6 +15,8 @@ function defaults(): Loadout {
     skins: Object.fromEntries(CHARACTERS.map((c) => [c.id, c.skins[0].id])) as Record<CharacterId, string>,
     hat: 'none',
     neck: 'none',
+    jacket: 'none',
+    boots: 'none',
   };
 }
 
@@ -28,8 +28,7 @@ function clean(raw: Partial<Loadout>): Loadout {
     const skin = raw.skins?.[c.id];
     if (c.skins.some((s) => s.id === skin)) out.skins[c.id] = skin!;
   }
-  if (HATS.some((h) => h.id === raw.hat)) out.hat = raw.hat!;
-  if (NECKS.some((n) => n.id === raw.neck)) out.neck = raw.neck!;
+  for (const slot of SLOTS) out[slot] = cosmeticId(slot, raw[slot]);
   return out;
 }
 

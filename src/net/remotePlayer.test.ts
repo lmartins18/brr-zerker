@@ -14,6 +14,8 @@ const state = (time: number): PlayerState => ({
   frozen: false,
   health: 100,
   stacks: 0,
+  invisible: false,
+  brrzerk: false,
 });
 
 beforeAll(async () => {

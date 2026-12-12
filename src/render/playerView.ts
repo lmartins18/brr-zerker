@@ -13,6 +13,33 @@ export interface PlayerPose {
   readonly frozen: boolean;
   /** [abilities] Snowman Snowpack stacks: the whole player grows with each one. */
   readonly stacks?: number;
+  /** [powerups] Whiteout: drawn as a faint ice shimmer, no name tag. */
+  readonly invisible?: boolean;
+  /** [powerups] Brr-zerk: red glow. */
+  readonly brrzerk?: boolean;
+}
+
+// [powerups] Shared by every player: one see-through ice material and one glow texture.
+const GHOST = new THREE.MeshStandardMaterial({
+  color: '#e4f4ff',
+  roughness: 0.15,
+  transparent: true,
+  opacity: 0.1,
+  depthWrite: false,
+});
+let glowTexture: THREE.Texture | null = null;
+function glowMap() {
+  if (glowTexture) return glowTexture;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,70,40,0.9)');
+  g.addColorStop(0.45, 'rgba(255,40,20,0.35)');
+  g.addColorStop(1, 'rgba(255,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  return (glowTexture = new THREE.CanvasTexture(canvas));
 }
 
 /** Horizontal speed at which the walk animation reaches full strength, in m/s. */
@@ -52,6 +79,12 @@ export class PlayerView {
   /** Offsets the idle bob so players standing together don't breathe in sync. */
   private readonly idleOffset = Math.random() * 10;
   private growth = 1; // [abilities]
+  // [powerups] Whiteout swaps every mesh to GHOST; originals are kept to swap back.
+  private ghosted = false;
+  private readonly originals = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+  private readonly glow = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: glowMap(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }),
+  );
 
   constructor(name: string, look: Look) {
     this.look = look;
@@ -63,6 +96,8 @@ export class PlayerView {
     this.label.scale.set(2, 0.5, 1);
     this.group.add(this.label);
     this.setName(name);
+    this.glow.visible = false;
+    this.group.add(this.glow);
     this.buildModel();
   }
 
@@ -70,9 +105,12 @@ export class PlayerView {
   setLook(look: Look) {
     if (sameLook(look, this.look)) return;
     this.look = look;
+    const ghosted = this.ghosted; // [powerups] rebuild, then re-apply Whiteout to the new model
+    this.setGhost(false);
     this.facing.remove(this.model);
     disposeCharacter(this.model);
     this.buildModel();
+    this.setGhost(ghosted); // [powerups]
   }
 
   setName(name: string) {
@@ -143,6 +181,32 @@ export class PlayerView {
     // [abilities] Snowpack growth, eased; scales about the feet, name tag included
     this.growth = THREE.MathUtils.damp(this.growth, packScale(pose.stacks ?? 0), 8, dt || 1);
     this.group.scale.setScalar(this.growth);
+
+    // [powerups]
+    this.setGhost(!!pose.invisible);
+    this.label.visible = !pose.invisible;
+    this.glow.visible = !!pose.brrzerk && !pose.invisible;
+    if (this.glow.visible) {
+      const pulse = 1 + Math.sin(now * 6) * 0.08;
+      this.glow.scale.setScalar(this.height * 1.6 * pulse);
+      this.glow.position.y = this.height * 0.5;
+    }
+  }
+
+  /** [powerups] Whiteout on or off. */
+  private setGhost(on: boolean) {
+    if (on === this.ghosted) return;
+    this.ghosted = on;
+    if (on) {
+      this.model.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        this.originals.set(o, o.material);
+        o.material = GHOST;
+      });
+    } else {
+      for (const [mesh, material] of this.originals) mesh.material = material;
+      this.originals.clear();
+    }
   }
 
   /** Legs and arms swing with the walk phase; arms sway out with the idle breathing. */

@@ -208,6 +208,15 @@
   font-size: 11px;
 }
 
+/* [weapons] Next weapon, above Ability (clear of the scoreboard on the right) */
+.touch-weapon {
+  right: calc(var(--safe-right) + 225px);
+  bottom: calc(var(--safe-bottom) + 166px);
+  width: 56px;
+  height: 56px;
+  font-size: 11px;
+}
+
 .touch-pause {
   top: calc(var(--safe-top) + 8px);
   left: 50%;

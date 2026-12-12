@@ -1,8 +1,8 @@
-// Penguin: a scrappy raider. Fur-pelt collar, snowball bandolier, crest plumes.
+// Penguin: a scrappy raider. Snowball bandolier, crest plumes.
 
 import * as THREE from 'three';
 import type { Skin } from '../../content/characters';
-import { emptyRig, furRing, limb, mat, part, sternEyes, type Built } from './parts';
+import { emptyRig, limb, mat, part, sternEyes, type Built } from './parts';
 
 const LEATHER = '#4a3020';
 
@@ -48,14 +48,12 @@ export function buildPenguin(s: Skin): Built {
     });
   }
 
-  // Heavy fur pelt round the neck
-  furRing(g, { y: 1.02, radius: 0.5, count: 14, size: 0.14, color: s.fur, seed: 11, squash: 0.8 });
-  furRing(g, { y: 0.93, radius: 0.55, count: 12, size: 0.12, color: s.fur, seed: 12, squash: 0.8 });
-
   return {
     root: g,
     head: { pos: [0, 1.5, 0], w: 0.66 },
     neck: { pos: [0, 0.98, 0.04], w: 1.08 },
     rig,
+    feet: { pos: [0.18, 0, 0.12], w: 0.3 },
+    torso: { profile: [[0.46, 0.52], [0.76, 0.57], [0.92, 0.54]], z: 0.03 },
   };
 }

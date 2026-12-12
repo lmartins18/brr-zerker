@@ -34,6 +34,9 @@ export class RemotePlayer {
   health = 100;
   /** Snowman Snowpack stacks, for the growth effect. */
   stacks = 0;
+  /** [powerups] Whiteout (near-invisible) and Brr-zerk (red glow). */
+  invisible = false;
+  brrzerk = false;
 
   private readonly states: PlayerState[] = [];
   private lastHeard = performance.now();
@@ -116,5 +119,7 @@ export class RemotePlayer {
     this.frozen = nearest.frozen;
     this.health = nearest.health;
     this.stacks = nearest.stacks;
+    this.invisible = nearest.invisible; // [powerups]
+    this.brrzerk = nearest.brrzerk; // [powerups]
   }
 }

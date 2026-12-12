@@ -33,7 +33,15 @@ describe('announcer clips', () => {
     expect(announcerClip('DOUBLE FREEZE')).toBe('double-freeze');
     expect(announcerClip('Brrr-zerk!')).toBe('brr-zerk');
     expect(announcerClip('Hello')).toBeNull();
-    expect(ANNOUNCER_CLIPS).toHaveLength(10);
+    expect(ANNOUNCER_CLIPS).toHaveLength(15);
+  });
+
+  it('[match] has a clip on disk for every match line', () => {
+    for (const phrase of ['Match over!', 'Winner!', 'One minute remaining!', 'Fight!', 'New round!']) {
+      const clip = announcerClip(phrase);
+      expect(clip, phrase).not.toBeNull();
+      expect(files, phrase).toContain(`../../public/audio/announcer/${clip}.mp3`);
+    }
   });
 
   it('resolves clips relative to the page, under a subpath too', () => {

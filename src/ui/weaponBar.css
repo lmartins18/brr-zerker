@@ -1,0 +1,71 @@
+/* Weapon bar: bottom centre, above the speedometer. */
+#weapon-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 52px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.weapon-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 44px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.25);
+  color: rgba(29, 51, 70, 0.35);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.1;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.weapon-slot.owned {
+  background: rgba(255, 255, 255, 0.7);
+  color: #1d3346;
+}
+
+.weapon-slot.current {
+  transform: translateY(-6px);
+  background: #fff;
+  box-shadow: 0 0 0 2px #2f8fd8, 0 4px 10px rgba(18, 48, 74, 0.25);
+}
+
+.weapon-key {
+  position: absolute;
+  top: 2px;
+  left: 5px;
+  font-size: 9px;
+  opacity: 0.6;
+}
+
+.weapon-ammo {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.weapon-slot.low .weapon-ammo {
+  color: #d0442a;
+}
+
+/* Phones: smaller, and no number keys to show */
+.brr-touch #weapon-bar {
+  bottom: calc(var(--safe-bottom, 0px) + 36px);
+  gap: 3px;
+}
+
+.brr-touch .weapon-slot {
+  width: 42px;
+  height: 36px;
+  font-size: 10px;
+}
+
+.brr-touch .weapon-key {
+  display: none;
+}

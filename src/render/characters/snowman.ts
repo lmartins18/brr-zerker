@@ -1,8 +1,8 @@
-// Snowman: a packed-snow brute. Chiselled snow, ice shards, pelt over the shoulders.
+// Snowman: a packed-snow brute. Chiselled snow, ice shards.
 
 import * as THREE from 'three';
 import type { Skin } from '../../content/characters';
-import { emptyRig, furRing, limb, lumpy, mat, part, type Built } from './parts';
+import { emptyRig, limb, lumpy, mat, part, type Built } from './parts';
 
 const WOOD = '#4e3220';
 
@@ -56,12 +56,12 @@ export function buildSnowman(s: Skin): Built {
     part(g, new THREE.ConeGeometry(0.07, 0.42, 5), ice, { pos: [x, y, z], rot: [rx, 0, rz] });
   }
 
-  furRing(g, { y: 1.62, radius: 0.42, count: 13, size: 0.17, color: s.fur, seed: 31, squash: 0.8 });
-
   return {
     root: g,
     head: { pos: [0, 2.16, 0.02], w: 0.62 },
     neck: { pos: [0, 1.62, 0.04], w: 0.9 },
     rig,
+    feet: { pos: [0.24, 0, 0.26], w: 0.24 },
+    torso: { profile: [[0.98, 0.43], [1.3, 0.48], [1.54, 0.44]] },
   };
 }

@@ -4,10 +4,12 @@
 
 import * as THREE from 'three';
 import { furRing, lumpy, mat, part } from './parts';
+import { buildFitted } from './streetwear';
 
 const UP_HALF = [0, Math.PI * 2, 0, Math.PI / 2] as const; // top half of a sphere
 
 export function buildHat(id: string): THREE.Group | null {
+  if (id === 'fitted') return buildFitted();
   const g = new THREE.Group();
   switch (id) {
     case 'beanie':

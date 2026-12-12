@@ -1,9 +1,9 @@
-// Fur trappers: long fur coats with huge collars, cuffs and hems.
+// Trappers: long coats, beards and attitude. Fur comes from the Jacket slot (Fur coat).
 // One builder; each crew member has their own face, hair and build.
 
 import * as THREE from 'three';
 import type { Skin } from '../../content/characters';
-import { emptyRig, furRing, limb, lumpy, mat, part, sternEyes, type Built } from './parts';
+import { emptyRig, limb, lumpy, mat, part, sternEyes, type Built } from './parts';
 
 export interface TrapperLook {
   tone: string; // skin
@@ -33,13 +33,9 @@ export function buildTrapper(s: Skin, look: TrapperLook): Built {
     const leg = limb(g, rig.legs, side, [side * 0.19, 0.78, 0]);
     part(leg, new THREE.BoxGeometry(0.26, 0.22, 0.42), boots, { pos: [side * 0.19, 0.11, 0.05] });
     part(leg, new THREE.CapsuleGeometry(0.13, 0.36, 6, 10), mat('#2c313b'), { pos: [side * 0.19, 0.48, 0] });
-    // Arms in coat sleeves, fur cuffs, bare hands
+    // Arms in coat sleeves, bare hands
     const arm = limb(g, rig.arms, side, [side * 0.5 * b, 1.48, 0.02]);
     part(arm, new THREE.CapsuleGeometry(0.15 * b, 0.52, 6, 12), coat, { pos: [side * 0.56 * b, 1.2, 0.02], rot: [0.1, 0, side * 0.2] });
-    part(arm, lumpy(0.15, 1, 0.3, 40 + side), mat(s.fur, { flat: true, rough: 1 }), {
-      pos: [side * 0.63 * b, 0.87, 0.05],
-      scale: [1.3, 0.75, 1.3],
-    });
     part(arm, new THREE.SphereGeometry(0.1, 12, 10), skin, { pos: [side * 0.65 * b, 0.75, 0.06] });
     part(g, new THREE.SphereGeometry(0.055, 8, 6), skin, { pos: [side * 0.24, 1.86, 0.01] });
   }
@@ -47,19 +43,10 @@ export function buildTrapper(s: Skin, look: TrapperLook): Built {
   // Long coat, flaring to the knees, shirt showing at the front
   part(g, new THREE.CylinderGeometry(0.42 * b, 0.62 * b, 1.15, 24), coat, { pos: [0, 1.02, 0] });
   part(g, new THREE.BoxGeometry(0.2, 0.7, 0.04), mat(s.belly), { pos: [0, 1.22, 0.46 * b + 0.01], rot: [-0.17, 0, 0] });
-  furRing(g, { y: 0.48, radius: 0.62 * b, count: 18, size: 0.12, color: s.fur, seed: 51, squash: 0.85 });
-  for (const side of [-1, 1]) {
-    for (let y = 0.6; y < 1.45; y += 0.14) {
-      const r = (0.62 - ((y - 0.45) / 1.15) * 0.2) * b;
-      part(g, lumpy(0.085, 0, 0.35, y * 100 + side), mat(s.fur, { flat: true, rough: 1 }), {
-        pos: [side * 0.14, y, r * 0.96],
-      });
-    }
-  }
-
-  // The collar: two big layers of fur up to the jaw
-  furRing(g, { y: 1.64, radius: 0.36 * b, count: 16, size: 0.2, color: s.fur, seed: 52, squash: 0.85 });
-  furRing(g, { y: 1.5, radius: 0.5 * b, count: 18, size: 0.19, color: s.fur, seed: 53, squash: 0.85 });
+  // Turned-up cloth collar. Fur is a jacket option now, so it never fights a jacket for space.
+  part(g, new THREE.CylinderGeometry(0.3 * b, 0.42 * b, 0.16, 20, 1, true), mat(s.body, { rough: 0.9, double: true }), {
+    pos: [0, 1.66, 0.01],
+  });
 
   // Head
   part(g, new THREE.SphereGeometry(0.25, 24, 18), skin, { pos: [0, 1.86, 0.03], scale: [0.95, 1.06, 1] });
@@ -76,6 +63,11 @@ export function buildTrapper(s: Skin, look: TrapperLook): Built {
     head: { pos: [0, 2.12, 0.03], w: 0.56 },
     neck: { pos: [0, 1.4, 0.18], w: 0.8 * b },
     rig,
+    feet: { pos: [0.19, 0, 0.05], w: 0.28 },
+    torso: {
+      profile: [[0.86, 0.6 * b], [1.48, 0.5 * b]],
+      sleeve: { pos: [0.56 * b, 1.2, 0.02], rot: [0.1, 0, 0.2], r: 0.15 * b, len: 0.52 },
+    },
   };
 }
 

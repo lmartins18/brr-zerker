@@ -21,7 +21,17 @@ import { ABILITY, abilityFor, slamHit } from './sim/abilities'; // [abilities]
 import { TICK } from './sim/constants';
 import { Player } from './sim/player';
 import { Snowballs } from './sim/snowballs';
+import { Pickups } from './sim/pickups'; // [pickups]
+import { Buffs, applyItem } from './sim/buffs'; // [powerups]
+import { BuffBar } from './ui/buffBar'; // [powerups]
+import { PICKUPS, type PickupKind } from './content/pickups'; // [pickups]
+import { isWeapon } from './content/pickups'; // [weapons]
+import { hitKnockback, parseWeapon, SELF_SPLASH, splashFalloff, splashPush, WEAPONS } from './content/weapons'; // [weapons]
+import { Arsenal } from './sim/arsenal'; // [weapons]
+import type { Snowball } from './sim/snowballs'; // [weapons]
+import { WeaponBar } from './ui/weaponBar'; // [weapons]
 import { Hud } from './ui/hud';
+import { Minimap } from './ui/minimap'; // [minimap]
 import { lookFromLoadout, parseLook } from './content/look';
 import { newRoomId, roomFromUrl, setRoomInUrl } from './ui/identity';
 import { loadLoadout } from './ui/loadout';
@@ -30,9 +40,13 @@ import { loadName, saveName } from './ui/playerName';
 import { Footsteps } from './audio/footsteps'; // [fx]
 import { sfx } from './audio/sfx'; // [fx]
 import { SplatView } from './render/splatView'; // [fx]
+import { PickupView } from './render/pickupView'; // [pickupfx]
 import { ME, Streaks } from './sim/streaks'; // [streaks]
 import { SplashView } from './ui/splash'; // [streaks]
-import { Minimap } from './ui/minimap'; // [minimap]
+import { matchSettings, spreadSpawn, standings, clockMs, type MatchState } from './sim/match'; // [match]
+import { MatchSync } from './net/matchSync'; // [match]
+import { MatchHud } from './ui/matchHud'; // [match]
+
 
 const HORIZONTAL_FOV = 100;
 const MAX_FRAME_TIME = 0.25;
@@ -68,9 +82,31 @@ const randomSpawn = () => iglooYard.spawns[Math.floor(Math.random() * iglooYard.
 const player = new Player(arena, randomSpawn());
 const snowballs = new Snowballs(arena);
 const combat = new Combat();
+const arsenal = new Arsenal(); // [weapons]
+const pickups = new Pickups(iglooYard.pickups ?? []); // [pickups]
+// [minimap] Pickup spots on the radar, colored by group the way Andre's map showed them
+const PICKUP_MARKER = {
+  weapon: { color: '#e8a33a', shape: 'diamond', size: 4.5 },
+  health: { color: '#e0524a', shape: 'square', size: 3.5 },
+  armor: { color: '#2f7fd8', shape: 'dot', size: 3.5 },
+  ammo: { color: '#8aa3b8', shape: 'dot', size: 2.5 },
+  powerup: { color: '#b43cf0', shape: 'diamond', size: 6 },
+} as const;
+const pickupMarkers = pickups.spots.map((spot) => ({ x: spot.pos[0], z: spot.pos[2], hidden: false, ...PICKUP_MARKER[PICKUPS[spot.kind].group] }));
+// [pickupfx] items on pedestals; a power-up coming back is announced with a positional cue
+const pickupView = new PickupView(pickups.spots, ({ kind, pos }) => {
+  if (PICKUPS[kind].group === 'powerup') sfx.powerupSpawn({ x: pos[0], y: pos[1], z: pos[2] });
+});
+scene.add(pickupView.group); // [pickupfx]
+const buffs = new Buffs(); // [powerups]
+/** [powerups] Character run speed before Sugar Rush. */
+let baseSpeed = 1;
 
 const hud = new Hud();
-const minimap = new Minimap(iglooYard); // [minimap] top-left radar; minimap.setMarkers() takes pickups
+const weaponBar = new WeaponBar(); // [weapons]
+const buffBar = new BuffBar(); // [powerups]
+const minimap = new Minimap(iglooYard); // [minimap] heading-up radar; pickups shown via setMarkers below
+minimap.setMarkers(pickupMarkers); // [minimap] read every frame, so hiding a marker needs no rebuild
 const footsteps = new Footsteps(sfx); // [fx]
 sfx.onMuteChange = (muted) => hud.feed(muted ? 'Sound off (M)' : 'Sound on (M)'); // [fx]
 account.init(); // [account] coin counter + optional login (hidden without VITE_AUTH0_* config)
@@ -100,11 +136,85 @@ const colliderOwners = new Map<number, string>();
 /** Freezes per player, counted by every client from freeze events. The local player is keyed 'me'. */
 const scores = new Map<string, number>([['me', 0]]);
 
-function addFreeze(byPeerId: string) {
-  const key = byPeerId === session?.selfId ? 'me' : byPeerId;
-  scores.set(key, (scores.get(key) ?? 0) + 1);
+function addFreeze(byPeerId: string, victimId = '') {
+  matchSync.freeze(byPeerId, victimId); // [match] the match counts freezes (and times frozen) by peer id; see syncScores
+}
+
+// [match] Rounds: warmup, a timed round to the target freezes, the winner screen. The match host runs it (net/matchSync.ts)
+const matchHud = new MatchHud(document.querySelector<HTMLElement>('#hud')!);
+/** [match] Players around right now, us first. */
+function matchPlayers() {
+  const now = performance.now();
+  const selfId = session?.selfId ?? '';
+  const players = selfId ? [{ id: selfId, name }] : [];
+  for (const [id, { remote }] of remotes) if (remote.isActive(now)) players.push({ id, name: remote.name });
+  return players;
+}
+const matchSync = new MatchSync(
+  matchSettings(location.search, import.meta.env.DEV),
+  (state, target) => session?.sendMatch(state, target),
+  () => ({ selfId: session?.selfId ?? '', players: matchPlayers() }),
+);
+/** [match] The scoreboard shows the match's scores. */
+function syncScores() {
+  const selfId = session?.selfId ?? '';
+  for (const key of scores.keys()) scores.set(key, matchSync.state.scores[key === 'me' ? selfId : key] ?? 0);
   showScores();
 }
+matchSync.onScores = syncScores;
+matchSync.onChange = (previous: MatchState, next: MatchState) => {
+  const selfId = session?.selfId ?? '';
+  if (next.phase === 'live' && next.round !== previous.round) {
+    startRound();
+    if (clockMs(next) < next.lengthMs) matchHud.showRound(next); // joined mid-round: no countdown, just the banner
+  }
+  if (next.phase === 'ended') {
+    matchHud.showEnd(next, standings(next, matchPlayers()), selfId);
+    sfx.fanfare();
+    sfx.announce(next.winner === selfId ? 'Winner!' : 'Match over!');
+    hud.feed(next.endsBy === 'time' ? "Time's up!" : 'Match over!');
+  } else {
+    matchHud.hideEnd();
+  }
+  if (next.phase === 'warmup' && previous.phase !== 'warmup') hud.feed('Warmup: waiting for players');
+  syncScores();
+};
+matchHud.onBeep = (n) => {
+  sfx.matchBeep(n === 0);
+  if (n === 0) sfx.announce('Fight!');
+};
+/** [match] A new round for everyone: scores, streaks, pickups, weapons and buffs reset; respawn away from others. */
+function startRound() {
+  streaks.reset();
+  splash.clear();
+  pickups.reset();
+  arsenal.reset();
+  buffs.clear();
+  combat.reset();
+  hud.hideFrozen();
+  hud.setHealth(combat.health, combat.maxHealth);
+  player.respawn(spawnAway());
+  input.yaw = player.yaw;
+  input.pitch = 0;
+  player.eye(eye);
+  previousEye.copy(eye);
+}
+/** [match] A spawn point away from the other players. */
+function spawnAway() {
+  const now = performance.now();
+  const others = [...remotes.values()].filter((e) => e.remote.isActive(now)).map((e) => e.remote.position);
+  return spreadSpawn(iglooYard.spawns, others);
+}
+let lastClockMs = 0;
+setInterval(() => {
+  matchSync.update();
+  const state = matchSync.state;
+  matchHud.update(state, matchPlayers().length);
+  // [match] "One minute remaining!"
+  const clock = clockMs(state);
+  if (state.phase === 'live' && state.lengthMs > 60_000 && lastClockMs > 60_000 && clock <= 60_000) sfx.announce('One minute remaining!');
+  lastClockMs = clock;
+}, 100);
 
 /** Players we've heard from recently, plus us. Silent ones (crashed, dropped, backgrounded) don't count. */
 function activePlayerCount(now = performance.now()) {
@@ -144,6 +254,61 @@ function splatFx(collider: RAPIER.Collider, point: THREE.Vector3, normal: THREE.
   if (collider === player.collider) return; // hit us: the hurt sound and HUD flash cover it
   if (colliderOwners.has(collider.handle)) splats.puff(point, normal);
   else splats.impact(point, normal);
+}
+
+/** [pickups] We grabbed a pickup. Weapons and power-ups hook in here. */
+function grab(kind: PickupKind) {
+  sfx.pickup(PICKUPS[kind].group === 'powerup'); // [pickupfx]
+  hud.feed(`Picked up ${PICKUPS[kind].name}`);
+  if (isWeapon(kind)) arsenal.give(kind); // [weapons]
+  if (kind === 'snowpile') arsenal.refill(); // [weapons] ammo for every weapon held
+  if (applyItem(kind, combat, buffs)) hud.setHealth(combat.health, combat.maxHealth); // [powerups] health, armor, power-ups
+}
+
+// [weapons] bombs bounce off the arena but go off when they touch a player
+snowballs.isPlayer = (collider) => collider === player.collider || colliderOwners.has(collider.handle);
+/** [explosion] Camera shake strength, decays every frame. */
+let shake = 0;
+
+/** [weapons] The player a projectile just hit directly, so its splash doesn't count them twice. */
+let directHit: { ball: Snowball; target: string } | null = null;
+const toTarget = new THREE.Vector3();
+
+/** [weapons] Splash weapon went off: hurt and push everyone in range. Only the thrower decides. */
+function splashBurst(ball: Snowball, point: THREE.Vector3) {
+  const splash = WEAPONS[ball.weapon].splash;
+  if (splash) {
+    // [explosion] Everyone sees and hears the blast; the closer you are, the harder the screen shakes
+    sfx.explosion(point);
+    splats.explosion(point, splash.radius);
+    shake = Math.max(shake, Math.max(0, 1 - camera.position.distanceTo(point) / (splash.radius * 3)) * 0.35);
+  } else {
+    sfx.splat(point);
+    splats.puff(point, toTarget.set(0, 1, 0)); // mid-air bursts too, so no decal
+  }
+  if (!splash || !ball.mine) return;
+  for (const { remote } of remotes.values()) {
+    if (remote.frozen || (directHit?.ball === ball && directHit.target === remote.id)) continue;
+    toTarget.set(remote.position.x, remote.position.y + 0.9, remote.position.z).sub(point);
+    const falloff = splashFalloff(splash, toTarget.length());
+    const damage = splash.damage * falloff * ball.power;
+    if (damage < 1) continue;
+    session?.sendHit({
+      target: remote.id,
+      direction: [toTarget.x, toTarget.y, toTarget.z],
+      damage,
+      knockback: splashPush(splash, falloff), // [explosion] everyone in range gets thrown
+    });
+    hud.hitConfirmed(++hits);
+  }
+  // Your own blast: a snow-jump. Pushes you hard, costs some health, never freezes you
+  toTarget.set(player.position.x, player.position.y + 0.9, player.position.z).sub(point);
+  const self = splashFalloff(splash, toTarget.length());
+  if (self <= 0 || combat.frozen) return;
+  const selfPush = splashPush(splash, self); // [explosion]
+  player.knockback(toTarget, selfPush, Math.max(COMBAT.knockbackLift, selfPush * 0.8));
+  const hurt = Math.min(splash.damage * self * SELF_SPLASH, combat.health - 1);
+  if (hurt >= 1 && combat.takeHit(hurt) !== 'ignored') hud.setHealth(combat.health, combat.maxHealth);
 }
 
 const nameOf = (peerId: string) => (peerId === session?.selfId ? 'you' : (remotes.get(peerId)?.remote.name ?? 'Someone'));
@@ -196,8 +361,11 @@ function openSession(room: string) {
     onPeerJoin(peerId) {
       remoteFor(peerId);
       hud.setPlayerCount(activePlayerCount());
+      matchSync.peerJoined(peerId); // [match] late joiners get the round, clock and scores now
     },
+    onMatch: (peerId, data) => matchSync.receive(peerId, data), // [match]
     onPeerLeave(peerId) {
+      matchSync.peerLeft(peerId); // [match]
       const entry = removeRemote(peerId);
       if (!entry) return;
       hud.feed(`${entry.remote.name} left`);
@@ -214,7 +382,7 @@ function openSession(room: string) {
       if (!greeted.has(peerId)) sfx.joined(); // [fx]
       greeted.add(peerId);
       if (!scores.has(peerId)) scores.set(peerId, 0);
-      showScores();
+      syncScores(); // [match]
     },
     onState(peerId, data) {
       const state = decodeState(data);
@@ -222,7 +390,8 @@ function openSession(room: string) {
     },
     onThrow(peerId, event) {
       const owner = remotes.get(peerId)?.remote.collider ?? null;
-      snowballs.throw(new THREE.Vector3(...event.origin), new THREE.Vector3(...event.aim), owner, false);
+      const seed = typeof event.seed === 'number' && Number.isFinite(event.seed) ? event.seed | 0 : 0; // [weapons]
+      snowballs.fire(parseWeapon(event.weapon), new THREE.Vector3(...event.origin), new THREE.Vector3(...event.aim), owner, false, seed, 0); // [weapons]
       sfx.throw({ x: event.origin[0], y: event.origin[1], z: event.origin[2] }); // [fx]
     },
     onHit(peerId, event) {
@@ -231,19 +400,32 @@ function openSession(room: string) {
       if (result === 'ignored') return;
       hud.hurt();
       sfx.hurt(); // [fx]
-      player.knockback(new THREE.Vector3(...event.direction), COMBAT.knockbackSpeed, COMBAT.knockbackLift);
+      // [weapons] push strength from the thrower's weapon; splash also lifts you
+      const push = hitKnockback(event.knockback);
+      // [explosion] big pushes (blasts) throw you upward too
+      player.knockback(new THREE.Vector3(...event.direction), push, Math.max(COMBAT.knockbackLift, push * (push > 10 ? 0.6 : 0.4)));
       hud.setHealth(combat.health);
       if (result === 'frozen') {
         session?.sendFreeze({ by: peerId });
-        addFreeze(peerId);
+        addFreeze(peerId, session?.selfId); // [match] victim
         streakFreeze(peerId, ME); // [streaks] our spree and multi-freeze end
         hud.feed(`${nameOf(peerId)} froze you!`);
         hud.showFrozen(nameOf(peerId));
         sfx.frozen(); // [fx]
+        buffs.clear(); // [powerups] power-ups end on freeze
       }
     },
+    onPickup(_peerId, event) {
+      const taken = pickups.take(event?.index); // [pickups] a peer grabbed it; start the respawn timer here too
+      const at = taken && pickups.spots[event.index].pos; // [pickupfx]
+      if (taken && at) sfx.pickup(PICKUPS[taken].group === 'powerup', { x: at[0], y: at[1], z: at[2] }); // [pickupfx]
+    },
+    onPickupSync(_peerId, event) {
+      pickups.applySnapshot(event?.left); // [pickups] joined mid-game: which items are already gone
+    },
+    pickupSnapshot: () => ({ left: pickups.snapshot() }), // [pickups]
     onFreeze(peerId, event) {
-      addFreeze(event.by);
+      addFreeze(event.by, peerId); // [match] victim
       streakFreeze(event.by === session?.selfId ? ME : event.by, peerId); // [streaks]
       const by = event.by === session?.selfId ? 'You' : nameOf(event.by);
       hud.feed(`${by} froze ${nameOf(peerId)}`);
@@ -262,10 +444,15 @@ function leaveMatch() {
   for (let i = snowballs.active.length - 1; i >= 0; i--) if (!snowballs.active[i].mine) snowballs.active.splice(i, 1);
   scores.clear();
   scores.set('me', 0);
+  matchSync.reset(); // [match]
   streaks.reset(); // [streaks]
   splash.clear(); // [streaks]
   showScores();
   hud.setPlayerCount(1);
+  // [pickups] a new match starts with every item on the map and only the Snowball in hand
+  pickups.reset();
+  arsenal.reset();
+  buffs.clear();
 }
 
 /** Joins a match (leaving any other one), and points the URL and Invite at it. */
@@ -366,7 +553,7 @@ const menus = createMenus({
     // [abilities] per-character max health and run speed; the Snowman gets Pack It On
     const character = getCharacter(loadout.character);
     combat.setCharacter(character.health, character.id === 'snowman');
-    player.speedScale = character.speed;
+    baseSpeed = character.speed; // [powerups] Sugar Rush multiplies this each tick
     player.ability = abilityFor(character.id);
     hud.setHealth(combat.health, combat.maxHealth);
     if (choice.kind === 'join') joinMatch(choice.room);
@@ -406,11 +593,14 @@ if (import.meta.env.DEV) {
       player,
       combat,
       input,
+      pickups, // [pickups]
       streaks, // [streaks]
       splash, // [streaks]
       streakFreeze, // [streaks]
       remoteFor, // [minimap] lets tests add a remote player
       minimap, // [minimap]
+      matchSync, // [match]
+      matchHud, // [match]
       get session() {
         return session;
       },
@@ -420,7 +610,9 @@ if (import.meta.env.DEV) {
     },
   });
 }
+if (import.meta.env.DEV) Object.assign(window, { brrPowerups: { buffs, applyItem } }); // [powerups]
 if (import.meta.env.DEV) Object.assign(window, { brrFx: { sfx, splats, snowballs, input } }); // [fx]
+if (import.meta.env.DEV) Object.assign(window, { brrWeapons: { arsenal } }); // [weapons]
 
 function fitToWindow() {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -464,21 +656,34 @@ renderer.setAnimationLoop((time) => {
 
     // Frozen players can still look around, but can't move or throw
     const sampled = input.sample();
-    const frame = combat.frozen
-      ? { ...sampled, moveX: 0, moveZ: 0, jump: false, crouch: false, dodge: null, fire: false, ability: false } // [abilities] ability
+    const frame = combat.frozen || matchSync.holdsInput // [match] the countdown and winner screen hold you in place
+      ? { ...sampled, moveX: 0, moveZ: 0, jump: false, crouch: false, dodge: null, fire: false, ability: false, fireHeld: false, weapon: undefined } // [abilities] ability, [weapons] fireHeld/weapon
       : sampled;
     if (combat.tick(TICK)) {
-      player.respawn(randomSpawn());
+      player.respawn(spawnAway()); // [match] away from the others
       input.yaw = player.yaw;
       input.pitch = 0;
       player.eye(eye);
       hud.setHealth(combat.health);
       hud.hideFrozen();
+      arsenal.reset(); // [weapons] each life starts with only the Snowball
       sfx.respawn(); // [fx]
     }
     previousEye.copy(eye);
     player.tick(frame, TICK);
     player.eye(eye);
+    // [pickups] walk over an item to grab it, then tell everyone it's gone
+    pickups.tick(TICK);
+    buffs.tick(TICK); // [powerups]
+    player.speedScale = baseSpeed * buffs.speedMultiplier; // [powerups]
+    if (!combat.frozen && !menus.open) {
+      const index = pickups.touching(player.position);
+      const kind = index >= 0 ? pickups.take(index) : null;
+      if (kind) {
+        session?.sendPickup({ index });
+        grab(kind);
+      }
+    }
     // [abilities] Bear Ground Slam: hit everyone near the landing point
     if (player.consumeSlam()) {
       for (const { remote } of remotes.values()) {
@@ -491,23 +696,33 @@ renderer.setAnimationLoop((time) => {
     sfx.movement(player.events); // [fx]
     footsteps.tickLocal(player.velocity, player.grounded && !player.sliding, arena.isOnIce(player.position), TICK); // [fx]
     footsteps.tickRemotes(remotes.values(), TICK); // [fx]
-    if (frame.fire) {
+    // [weapons] switch, then fire whatever is in hand at its own rate
+    if (frame.weapon !== undefined) arsenal.select(frame.weapon);
+    arsenal.tick(TICK);
+    const fired = arsenal.fire(frame.fire, !!frame.fireHeld, buffs.fireRateMultiplier);
+    if (fired) {
       combat.onFire();
       aimDirection(frame.yaw, frame.pitch);
-      snowballs.throw(eye, aim, player.collider, true);
+      // Snowpack and Brr-zerk scale every weapon's damage
+      const power = (combat.throwDamage / COMBAT.snowballDamage) * buffs.damageMultiplier;
+      const seed = (Math.random() * 0x7fffffff) | 0;
+      snowballs.fire(fired, eye, aim, player.collider, true, seed, power);
       sfx.throw(); // [fx]
-      session?.sendThrow({ origin: [eye.x, eye.y, eye.z], aim: [aim.x, aim.y, aim.z] });
+      session?.sendThrow({ origin: [eye.x, eye.y, eye.z], aim: [aim.x, aim.y, aim.z], weapon: fired, seed });
     }
     snowballs.tick(TICK, (ball, collider, point, normal) => {
       splatFx(collider, point, normal); // [fx]
       const target = colliderOwners.get(collider.handle);
       if (!ball.mine || !target || remotes.get(target)?.remote.frozen) return;
       const { x, y, z } = ball.velocity;
-      session?.sendHit({ target, direction: [x, y, z], damage: combat.throwDamage }); // [abilities] damage incl. Snowpack bonus
+      const def = WEAPONS[ball.weapon]; // [weapons]
+      directHit = { ball, target }; // [weapons] its splash skips this player
+      if (def.damage > 0) session?.sendHit({ target, direction: [x, y, z], damage: def.damage * ball.power, knockback: def.knockback }); // [weapons]
+      if (def.damage <= 0) return; // [weapons] bombs only hurt through their splash
       hud.hitConfirmed(++hits);
       sfx.hitConfirm(); // [fx]
       account.awardCoins(1, 'snowball-hit'); // [account] +1 coin per hit on another player
-    });
+    }, splashBurst); // [weapons]
     arena.step();
 
     if (++tickCount % STATE_SEND_INTERVAL === 0 && session) {
@@ -522,6 +737,8 @@ renderer.setAnimationLoop((time) => {
           combat.frozen,
           combat.health,
           combat.snowpack.stacks, // [abilities]
+          buffs.invisible, // [powerups]
+          buffs.damageMultiplier > 1, // [powerups] Brr-zerk glow
         ),
       );
     }
@@ -540,6 +757,13 @@ renderer.setAnimationLoop((time) => {
     camera.position.lerpVectors(previousEye, eye, alpha);
     // Look uses the latest mouse input rather than the last tick, so aiming never lags
     camera.rotation.set(input.pitch, input.yaw, 0);
+    // [explosion] blast shake
+    if (shake > 0) {
+      camera.position.x += (Math.random() - 0.5) * shake;
+      camera.position.y += (Math.random() - 0.5) * shake;
+      camera.position.z += (Math.random() - 0.5) * shake;
+      shake = Math.max(0, shake - frameTime * 0.9);
+    }
   }
   const now = performance.now();
   for (const { remote, view } of remotes.values()) {
@@ -549,10 +773,14 @@ renderer.setAnimationLoop((time) => {
   sky.update(frameTime);
   sfx.setListener(camera.position, camera.rotation.y); // [fx]
   splats.update(frameTime); // [fx]
+  pickupView.sync(pickups.time, frameTime); // [pickupfx]
   snowballView.sync(snowballs.active, alpha * TICK);
+  weaponBar.update(arsenal); // [weapons]
   hud.update(frameTime, Math.hypot(player.velocity.x, player.velocity.z));
+  pickupMarkers.forEach((marker, i) => (marker.hidden = !pickups.available(i))); // [minimap] taken pickups vanish
   hud.setHealth(combat.health, combat.maxHealth); // [abilities] catches Snowpack expiry; no-op when unchanged
   hud.setPack(combat.snowpack.stacks, combat.snowpack.fraction); // [abilities]
+  buffBar.update(combat.armor, buffs.timers()); // [powerups]
   hud.setAbility(player.ability && ABILITY[player.ability].name, player.abilityCooldown); // [abilities]
   minimap.update(player, remotes, now, input.yaw); // [minimap] input.yaw: same look the camera uses this frame
   renderer.render(scene, camera);
