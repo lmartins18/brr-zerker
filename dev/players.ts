@@ -7,6 +7,7 @@
 
 import * as THREE from 'three';
 import { parseLook } from '../src/content/look';
+import type { WeaponId } from '../src/content/pickups';
 import { PlayerView } from '../src/render/playerView';
 
 const params = new URLSearchParams(location.search);
@@ -17,6 +18,7 @@ const hat = params.get('hat') ?? 'none';
 const neck = params.get('neck') ?? 'none';
 const jacket = params.get('jacket') ?? 'none';
 const boots = params.get('boots') ?? 'none';
+const weapon = (params.get('weapon') ?? 'snowball') as WeaponId;
 const ids = (params.get('only') ?? 'penguin,bear,snowman,flint,pelt,ridge').split(',');
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -41,7 +43,7 @@ const players = ids.map((character, i) => {
   const view = new PlayerView(character, parseLook({ character, hat, neck, jacket, boots }));
   scene.add(view.group);
   scene.add(new THREE.ArrowHelper(forward, base.clone().setY(0.03), 1.3, 0xd02020, 0.3, 0.2));
-  const pose = { visible: true, position: base.clone(), yaw, crouching: mode === 'crouch', frozen: false };
+  const pose = { visible: true, position: base.clone(), yaw, crouching: mode === 'crouch', frozen: false, weapon };
   return { view, base, pose };
 });
 

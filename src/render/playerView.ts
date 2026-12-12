@@ -6,7 +6,7 @@ import { ABILITY } from '../sim/abilities'; // [abilityanim]
 import { approach, impactCurve, SLIDE_BLEND_RATE, slamPose, slidePose, type SlamPhase } from './abilityPose'; // [abilityanim]
 import type { WeaponId } from '../content/pickups'; // [viewmodel]
 import type { CharacterId } from '../content/characters'; // [viewmodel]
-import { TRAPPERS } from './characters/trapper'; // [viewmodel]
+import { TRAPPERS, trapperHand } from './characters/trapper'; // [viewmodel]
 import { buildWeaponModel } from './pickupModels'; // [viewmodel]
 import { isThrown, meleePose, RECOIL, recoilCurve, THROW_TIME, throwPose } from './viewmodelMath'; // [viewmodel] [melee] meleePose
 
@@ -55,8 +55,7 @@ function gripFor(character: CharacterId): Grip {
       // Stick arms point up and out: tip the branch forward and grip it partway along
       return { hand: [-0.8, 1.66, 0.08], raise: 0.9, scale: 0.8 };
     default: {
-      const b = TRAPPERS[character].bulk;
-      return { hand: [-0.65 * b, 0.76, 0.14], raise: -0.85, scale: 0.8 };
+      return { hand: trapperHand(TRAPPERS[character].bulk), raise: -0.85, scale: 0.8 };
     }
   }
 }

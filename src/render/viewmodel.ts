@@ -6,6 +6,7 @@ import type { WeaponId } from '../content/pickups';
 import { getCharacter, getSkin } from '../content/characters';
 import type { Look } from './characters';
 import { mat } from './characters/parts';
+import { TRAPPERS } from './characters/trapper';
 import { advancePhase } from './gait';
 import { buildWeaponModel } from './pickupModels';
 import {
@@ -34,6 +35,12 @@ const HOLD: Record<WeaponId, { pos: V3; scale: number }> = {
   avalanche: { pos: [0.01, 0.12, 0.02], scale: 0.6 },
   snowbomb: { pos: [0, 0.1, -0.02], scale: 0.62 },
 };
+
+/** [hands] Weapons held with both hands: the free hand cups the barrel from below. */
+const TWO_HANDED = new Set<WeaponId>(['slushgun', 'flurry', 'icicle', 'avalanche']);
+/** [hands] Which way each forearm runs from the wrist, back and off the bottom of the screen. */
+const RIGHT_ARM = new THREE.Vector3(0.32, -0.5, 0.8).normalize();
+const LEFT_ARM = new THREE.Vector3(-0.55, -0.5, 0.67).normalize();
 
 /** Vertical field of view for the weapon: narrower than the wide world view, so it isn't stretched. */
 const FOV = 55;
@@ -68,6 +75,13 @@ export class Viewmodel {
   // Own materials (not the shared `mat` cache): their colours change with the player's look
   private readonly sleeve = new THREE.MeshStandardMaterial({ color: '#3b6fa0', roughness: 0.85 });
   private readonly mitten = new THREE.MeshStandardMaterial({ color: '#c0392b', roughness: 0.9, flatShading: true });
+  /** [hands] Trappers have bare hands with fingers; everyone else wears mittens. */
+  private readonly skin = new THREE.MeshStandardMaterial({ color: '#c48d68', roughness: 0.7 });
+  private readonly bare: THREE.Object3D[] = [];
+  private readonly mittens: THREE.Object3D[] = [];
+  /** [hands] The free hand under the barrel of two-handed weapons, and where it goes on each one. */
+  private readonly support = new THREE.Group();
+  private readonly supportAt = new Map<WeaponId, THREE.Vector3>();
 
   private shown: WeaponId = 'snowball';
   private pending: WeaponId = 'snowball';
@@ -91,6 +105,7 @@ export class Viewmodel {
     this.scene.add(this.anchor);
     this.anchor.add(this.holder);
     this.holder.add(this.hand);
+    this.holder.add(this.support); // [hands]
     this.buildHand();
     this.buildFist(); // [melee]
     this.show('snowball');
@@ -101,6 +116,11 @@ export class Viewmodel {
     const skin = getSkin(getCharacter(look.character), look.skin);
     this.sleeve.color.set(skin.body);
     this.mitten.color.set(skin.accent);
+    // [hands] Trappers show bare skin; the animals keep their mittens
+    const trapper = look.character in TRAPPERS ? TRAPPERS[look.character as keyof typeof TRAPPERS] : null;
+    if (trapper) this.skin.color.set(trapper.tone);
+    for (const o of this.bare) o.visible = !!trapper;
+    for (const o of this.mittens) o.visible = !trapper;
   }
 
   /** A shot went off (called from the fixed-rate loop). */
@@ -180,6 +200,8 @@ export class Viewmodel {
       -sw.lower * 0.3 + th.reach * 0.35 - m.dip * 0.55,
     );
     this.fist.visible = m.jab > 0.001;
+    // [hands] The free hand leaves the barrel to throw the smack, and isn't needed for a throw
+    this.support.visible = TWO_HANDED.has(this.shown) && !this.fist.visible && !thrown && sw.lower < 0.5;
     if (this.fist.visible) {
       this.fist.position.lerpVectors(this.fistRest, this.fistOut, m.jab);
       this.fist.position.x += bob.x + this.sway.x;
@@ -234,11 +256,17 @@ export class Viewmodel {
       const hold = HOLD[id];
       model.position.set(...hold.pos);
       model.scale.setScalar(hold.scale);
+      // [hands] Cup the barrel from below, a little over halfway to the muzzle (models point down -z)
+      model.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(model);
+      this.supportAt.set(id, new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y - 0.01, THREE.MathUtils.lerp(0, box.min.z, 0.6)));
       this.models.set(id, model);
       this.holder.add(model);
     }
     model.visible = true;
     this.shown = id;
+    const at = this.supportAt.get(id); // [hands]
+    if (at) this.support.position.copy(at);
   }
 
   /** [melee] The free mitten for a Mitten Smack: packed with snow on the knuckles, sleeve trailing off bottom left. */
@@ -281,24 +309,64 @@ export class Viewmodel {
     this.scene.add(fist);
   }
 
-  /** A mitten gripping the weapon from below, with a sleeve running off the bottom right of the screen. */
-  private buildHand() {
-    const mitten = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 10), this.mitten);
-    mitten.scale.set(1, 0.85, 1.25);
-    this.hand.add(mitten);
+  /** [hands] A hand: a mitten, or a bare hand whose fingers wrap the grip. `side` 1 = right hand. */
+  private buildGrip(parent: THREE.Object3D, side: number) {
+    const mitten = new THREE.Group();
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 10), this.mitten);
+    m.scale.set(1, 0.85, 1.25);
     const thumb = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), this.mitten);
-    thumb.position.set(-0.05, 0.03, -0.02);
-    this.hand.add(thumb);
-    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.062, 0.05, 12), mat('#f2e6d0', { flat: true }));
-    cuff.position.set(0.03, -0.04, 0.07);
-    cuff.rotation.set(1.1, 0, -0.4);
-    this.hand.add(cuff);
-    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.5, 12), this.sleeve);
-    sleeve.position.set(0.12, -0.17, 0.28);
-    sleeve.rotation.set(1.1, 0, -0.4);
-    this.hand.add(sleeve);
-    this.hand.traverse((o) => {
-      if (o instanceof THREE.Mesh) o.frustumCulled = false;
-    });
+    thumb.position.set(-side * 0.05, 0.03, -0.02);
+    mitten.add(m, thumb);
+
+    const bare = new THREE.Group();
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), this.skin);
+    palm.scale.set(0.95, 0.8, 1.15);
+    bare.add(palm);
+    // Four fingers curled up and over the grip, knuckles out
+    for (let i = 0; i < 4; i++) {
+      const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.04, 4, 6), this.skin);
+      finger.position.set(-side * 0.03, 0.025, -0.03 + i * 0.022);
+      finger.rotation.set(0, 0, side * 1.1);
+      bare.add(finger);
+    }
+    const bareThumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.04, 4, 6), this.skin);
+    bareThumb.position.set(side * 0.035, 0.03, -0.035);
+    bareThumb.rotation.set(-0.9, 0, -side * 0.4);
+    bare.add(bareThumb);
+    bare.visible = false;
+
+    this.mittens.push(mitten);
+    this.bare.push(bare);
+    parent.add(mitten, bare);
+  }
+
+  /** [hands] Cuff and sleeve running from the wrist along `along`, long enough to leave the screen. */
+  private buildArm(parent: THREE.Object3D, along: THREE.Vector3) {
+    const tilt = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), along);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.064, 0.05, 12), mat('#f2e6d0', { flat: true }));
+    cuff.quaternion.copy(tilt);
+    cuff.position.copy(along).multiplyScalar(0.07);
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.095, 0.9, 12), this.sleeve);
+    sleeve.quaternion.copy(tilt);
+    sleeve.position.copy(along).multiplyScalar(0.53);
+    parent.add(cuff, sleeve);
+  }
+
+  /** A hand gripping the weapon from below, its arm running off the bottom right of the screen. */
+  private buildHand() {
+    this.buildGrip(this.hand, 1);
+    this.buildArm(this.hand, RIGHT_ARM);
+    // [hands] The free hand, shown under the barrel of two-handed weapons
+    const palmUp = new THREE.Group();
+    palmUp.rotation.z = 0.35; // turned in to cradle the barrel
+    this.support.add(palmUp);
+    this.buildGrip(palmUp, -1);
+    this.buildArm(this.support, LEFT_ARM);
+    this.support.visible = false;
+    for (const g of [this.hand, this.support]) {
+      g.traverse((o) => {
+        if (o instanceof THREE.Mesh) o.frustumCulled = false;
+      });
+    }
   }
 }
