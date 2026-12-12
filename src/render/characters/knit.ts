@@ -1,4 +1,4 @@
-// Loud knit: a chunky 90s sweater covered in bold, clashing patches.
+// Loud knit: a chunky 90s sweater in bold, clashing vertical stripes.
 // Fitted to the torso like the bubble jacket, but snug, with ribbed hem, collar and cuffs.
 
 import * as THREE from 'three';
@@ -13,44 +13,50 @@ const PALETTE = ['#1f3f93', '#d23a2a', '#f0b429', '#1f8a6a', '#6a2b86', '#ece3cf
 const yarn = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 });
 
 /**
- * Paints faces in patches: zigzag bands crossed with blocks, shifted per seed, so every
- * part of the sweater clashes a little differently. `cols` = patches around the body.
+ * Paints faces in vertical stripes of mixed widths and clashing colours, with the odd stripe
+ * stepping to a new colour partway up so it reads as knitting rather than paint. Every second
+ * column is pushed out a little, so the stripes stand up as raised ribs. `cols` = segments around.
  */
 function paint(geo: THREE.BufferGeometry, cols: number, seed: number) {
   const g = geo.index ? geo.toNonIndexed() : geo;
   const rand = rng(seed);
-  const shift = Math.floor(rand() * PALETTE.length);
-  const colors = new Float32Array(g.attributes.position.count * 3);
+  // Stripe colour for each column: runs of 1-3 columns, each a new palette colour.
+  const stripe: number[] = [];
+  let colour = Math.floor(rand() * PALETTE.length);
+  while (stripe.length < cols) {
+    const width = 1 + Math.floor(rand() * 3);
+    colour = (colour + 1 + Math.floor(rand() * (PALETTE.length - 1))) % PALETTE.length;
+    for (let w = 0; w < width && stripe.length < cols; w++) stripe.push(colour);
+  }
+  const step = stripe.map(() => (rand() < 0.3 ? 1 + Math.floor(rand() * 3) : 0)); // stripes that change colour
+  const stepAt = stripe.map(() => rand());
+
   const pos = g.attributes.position;
-  const tris = pos.count / 3;
-  for (let q = 0; q < tris; q++) {
-    // Where this face sits: around the body (col) and up it (row, ~8 cm a row)
-    const i = q * 3;
+  const colors = new Float32Array(pos.count * 3);
+  const box = new THREE.Box3().setFromBufferAttribute(pos as THREE.BufferAttribute);
+  const height = Math.max(1e-6, box.max.y - box.min.y);
+  for (let i = 0; i < pos.count; i += 3) {
     const x = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3;
     const y = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3;
-    const zc = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
-    const col = Math.floor(((Math.atan2(x, zc) + Math.PI) / (Math.PI * 2)) * cols);
-    const row = Math.floor((y + 10) / 0.08);
-    const zig = Math.abs(((col + row * 2) % 6) - 3); // diagonal zigzags
-    const block = Math.floor(col / 3) + Math.floor(row / 2) * 2;
-    const c = PALETTE[(zig + block * 3 + shift) % PALETTE.length];
+    const z = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
+    const col = Math.min(cols - 1, Math.floor(((Math.atan2(x, z) + Math.PI) / (Math.PI * 2)) * cols));
+    const up = (y - box.min.y) / height;
+    const c = PALETTE[(stripe[col] + (up > stepAt[col] ? step[col] : 0)) % PALETTE.length];
     for (let v = 0; v < 3; v++) c.toArray(colors, (i + v) * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  // Push every vertex out a hair at random for a lumpy, hand-knit surface.
-  // Keyed by position, so corners shared by neighbouring faces move together and no cracks open.
-  const pushed = new Map<string, number>();
+
+  // Ribs: alternate column edges in and out. Depends only on the angle, so shared corners agree.
   for (let i = 0; i < pos.count; i++) {
-    const key = `${pos.getX(i).toFixed(3)},${pos.getY(i).toFixed(3)},${pos.getZ(i).toFixed(3)}`;
-    let k = pushed.get(key);
-    if (k === undefined) pushed.set(key, (k = 1 + (rand() - 0.5) * 0.03));
+    const edge = Math.round(((Math.atan2(pos.getX(i), pos.getZ(i)) + Math.PI) / (Math.PI * 2)) * cols);
+    const k = edge % 2 ? 0.985 : 1.015;
     pos.setXYZ(i, pos.getX(i) * k, pos.getY(i), pos.getZ(i) * k);
   }
   g.computeVertexNormals();
   return g;
 }
 
-const COLS = 24;
+const COLS = 48;
 
 export function buildKnit(fit: JacketFit, armParent?: (side: number) => THREE.Object3D | undefined): THREE.Group {
   const g = new THREE.Group();
@@ -90,7 +96,7 @@ export function buildKnit(fit: JacketFit, armParent?: (side: number) => THREE.Ob
       arm.rotation.set(s.rot[0], side * s.rot[1], side * s.rot[2]);
       (armParent?.(side) ?? g).add(arm);
       const r = s.r * 1.08;
-      part(arm, paint(new THREE.CylinderGeometry(r, r, s.len, 12, 4, true), 12, 11 + side), yarn);
+      part(arm, paint(new THREE.CylinderGeometry(r, r, s.len, 20, 4, true), 20, 11 + side), yarn);
       part(arm, new THREE.SphereGeometry(r, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), rib, { pos: [0, s.len / 2, 0] });
       part(arm, new THREE.TorusGeometry(r, s.r * 0.25, 6, 12), rib, { pos: [0, -s.len / 2, 0], rot: [Math.PI / 2, 0, 0] });
     }
