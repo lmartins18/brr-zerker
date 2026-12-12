@@ -1,11 +1,32 @@
 # Brr-zerker
 
-A browser snowball-fighting game built with [Three.js](https://threejs.org/).
+A first-person snowball-fighting arena game that runs in your browser, built with [Three.js](https://threejs.org/)
+for the PVD Code & Coffee Winter Hackathon 2026.
 
-**Play:** https://lmartins18.github.io/brr-zerker/ (press **Quick match** to join whoever is playing, or share the URL, including the `#room`) ·
-**Slides:** https://lmartins18.github.io/brr-zerker/presentation/
+### ▶ [Play the game](https://lmartins18.github.io/brr-zerker/) · 🎞 [View the presentation](https://lmartins18.github.io/brr-zerker/presentation/)
 
-Contributions welcome: fork the repo and open a pull request against `main`.
+- **Game:** https://lmartins18.github.io/brr-zerker/ (press **Quick match** to join whoever is playing, or share
+  the URL including its `#room`). On a phone, use **Add to Home Screen** to install it as an app.
+- **Presentation:** https://lmartins18.github.io/brr-zerker/presentation/ (arrow keys to navigate, **N** for speaker
+  notes, **F** for fullscreen)
+
+Made by **Luis Martins** and **Andre Savage**. Contributions welcome: fork the repo and open a pull request against
+`main`.
+
+## What's in it
+
+- **Quake / Unreal Tournament movement:** strafe-jumping, bunny hopping, dodges and wall dodges, slides, ice, jump
+  pads, snow-jumps off your own blasts
+- **Online play with no server:** peer-to-peer rooms, a lobby with **Quick match** and a **Matches** list, invite links
+- **Matches:** first to 10 freezes or 5:00, a countdown, a winner screen with a podium, then the next round
+- **Six fighters** (Penguin, Polar Bear, Snowman and three fur trappers) with their own health and speed, skins, hats,
+  neck items and jackets in the **Locker**; the Snowman's **Pack It On** buff, Penguin **Belly Slide** and Bear
+  **Ground Slam**
+- **Weapons and pickups:** Snowball, Slushgun, Flurry, Icicle Lance, Avalanche Launcher (exploding shells), Snow Bomb,
+  plus a **Mitten Smack** melee; health, armor and power-ups (**Brr-zerk** ×3 damage, Whiteout, Sugar Rush)
+- **Winter juice:** freeze-streak splashes (DOUBLE FREEZE, BRR-ZERK!), a Santa announcer, a crying Santa when you get
+  frozen, synthesized sound effects, snow splats and shockwaves
+- **Phones and tablets:** on-screen touch controls, a phone HUD, installable **PWA** that opens offline into solo play
 
 ## Getting started
 
@@ -41,12 +62,15 @@ src/render/              Three.js views: arena, sky + snowfall, snowballs, playe
   characters/            Character models from primitives: penguin, bear, snowman, trappers, wearables
 src/net/                 Peer-to-peer session, wire protocol, smoothed remote players
 src/input/               Keyboard + pointer-locked mouse, or on-screen touch controls -> input frames
-src/ui/                  HTML HUD, player name/room/color
+src/ui/                  HTML HUD, menus (start screen, Locker, Matches), minimap, splashes, frozen screen
+src/audio/               Synthesized sound effects and the announcer
 src/account/             Optional login (Auth0) + coins: overlay panel, HUD counter, API client
 server/                  Accounts + coins API (Node, Hono, node:sqlite); own package.json and Dockerfile
 docs/SPEC.md             Game spec
 docs/AUTH.md             Accounts setup: Auth0, env vars, running and deploying the API
 docs/MULTIPLAYER.md      How multiplayer and matchmaking work
+public/                  PWA manifest, service worker, icons, announcer clips
+presentation/            Hackathon slides (served at /presentation/)
 ```
 
 ## Multiplayer
@@ -75,23 +99,45 @@ deploy, is in [docs/AUTH.md](docs/AUTH.md).
 
 ## Controls
 
-WASD move · Space jump (hold to bunny hop) · double-tap a direction or Shift to dodge (also off walls) ·
-C crouch / slide · click to throw · Esc releases the mouse
+**Desktop:** WASD move · mouse look · click to throw (hold for automatic weapons) · Space jump (hold to bunny hop) ·
+double-tap a direction or Shift to dodge (also off walls) · C crouch / slide · **E** ability · **Q** or middle click
+Mitten Smack · 1–6 or mouse wheel to pick a weapon, **X** for the previous one · **M** mute · Esc releases the mouse
 
-Touch (phones and tablets, landscape): left thumb moves (floating stick) · drag on the right half to look ·
+**Touch** (phones and tablets, landscape): left thumb moves (floating stick) · drag on the right half to look ·
 Fire (hold to keep throwing, drag to aim) · Jump (hold to bunny hop) · Dodge (the way you move) ·
-Crouch (tap to toggle, hold to slide) · ❚❚ pauses
+Crouch (tap to toggle, hold to slide) · Ability · Smack · Swap weapon · ❚❚ pauses
 
 ## Stack
 
 - Three.js
 - Rapier (WASM collision)
-- Trystero (WebRTC peer-to-peer)
-- TypeScript
-- Vite
-- Vitest
+- Trystero (WebRTC peer-to-peer, Nostr relays for signaling)
+- Web Audio (synthesized sound effects) + pre-generated edge-tts announcer clips
+- PWA: web app manifest + service worker
+- TypeScript, Vite, Vitest; GitHub Actions deploys to GitHub Pages
 - Auth0 (optional login) + a Node/Hono/SQLite coins API
 
-## Ideas / roadmap
+## Future features
 
-See the [game spec](docs/SPEC.md).
+Not built yet; planned for after the hackathon. The full design is in the [game spec](docs/SPEC.md).
+
+**Gameplay**
+- Bots for solo practice and to fill empty matches
+- More maps (Frozen Lake, Ski Lodge, Glacier Fortress) and modes (Team Freeze, Capture the Carrot, King of the Igloo)
+- Abilities for the fur trappers (Flint, Pelt, Ridge)
+- Per-character hitboxes (all fighters share one capsule today)
+- Settings screen: mouse sensitivity, FOV, volume, invert Y, key rebinding
+- Damage direction indicator and a full Tab scoreboard
+- Music and gamepad support
+
+**Online**
+- A TURN relay so players on strict networks (some mobile carriers, locked-down Wi-Fi) can always connect
+- Switch on accounts: an Auth0 tenant plus the coins API deployed (steps in [docs/AUTH.md](docs/AUTH.md))
+
+**Progression**
+- XP, levels and challenges
+- A cosmetics shop for the coins players earn
+
+**Polish**
+- The heading-up radar minimap (open PR #9) as an alternative to the north-up one
+- A smaller first-person weapon on phones, clear of the touch buttons
