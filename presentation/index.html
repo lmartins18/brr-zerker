@@ -12,7 +12,8 @@
            N speaker notes · B blank screen · R reset talk clock · Home / End
      Talk: 5:00 max. Each slide has data-plan="start-end"; the notes clock
            starts on the first advance (on plan) and turns yellow when you
-           run past a slide's plan, red past 5:00.
+           run past a slide's plan, red past 5:00. Backup slides after
+           Thanks use data-plan="qa": outside the plan, no warnings.
      URL:  #5 jumps to slide 5 · ?notes opens notes · ?still freezes snow
      ========================================================== */
 
@@ -305,6 +306,7 @@
   .qr svg { width: 100%; height: 100%; display: block; }
   .qr-cap { font-size: 28px; line-height: 1.35; color: var(--frost); }
   .qr-cap b { display: block; font-family: var(--din); font-weight: 700; font-size: 36px; color: var(--snow); margin-bottom: 4px; }
+  .qr-cap b.inl { display: inline; font-family: inherit; font-weight: 600; font-size: inherit; color: var(--snow); margin: 0; }
   .shot-wrap { align-self: center; margin-top: -20px; }
   .shot {
     position: relative; width: 860px; height: 484px;
@@ -334,8 +336,11 @@
 
   /* ---------- 6 · tech stack ---------- */
   .s-stack .cols { display: grid; grid-template-columns: 920px 1fr; gap: 30px; margin-top: 0; }
-  .layers { display: flex; flex-direction: column; gap: 11px; }
-  .layer { display: grid; grid-template-columns: 228px 1fr; gap: 14px; align-items: center; padding: 13px 24px; }
+  .s-stack .title { margin-bottom: 16px; }
+  .layers { display: flex; flex-direction: column; gap: 8px; }
+  .layer { display: grid; grid-template-columns: 228px 1fr; gap: 14px; align-items: center; padding: 9px 24px 10px; }
+  .layer .why { margin-top: 6px; font-size: 24px; line-height: 1.25; color: var(--frost); white-space: nowrap; }
+  .layer .why::before { content: "→"; color: var(--ice); margin-right: 10px; }
   .acct { display: flex; align-items: center; gap: 14px; margin-top: 6px; font-size: 25px; color: var(--frost); }
   .acct .ico-s { width: 30px; height: 30px; color: var(--ice); flex: none; }
   .acct code { font-family: var(--mono); font-size: 0.92em; color: var(--snow); }
@@ -398,6 +403,32 @@
   .s-thanks .qr { position: absolute; left: 860px; top: 520px; width: 260px; height: 260px; }
   .s-thanks .qr-label { position: absolute; left: 790px; top: 800px; width: 400px; text-align: center; font-family: var(--din); font-weight: 700; font-size: 24px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--frost); }
   .s-thanks .hero-art { position: absolute; right: 40px; bottom: 110px; width: 600px; height: 700px; }
+
+  /* ---------- backup · why these choices (Q&A only) ---------- */
+  .s-why { padding-top: 62px; }
+  .s-why .why-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 40px; }
+  .s-why .kicker { margin-bottom: 14px; }
+  .s-why .title { font-size: 80px; margin-bottom: 20px; }
+  .qa-badge {
+    margin-bottom: 30px; flex: none;
+    font-family: var(--din); font-weight: 700; font-size: 24px; letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--frost); padding: 10px 18px 8px; border-radius: 999px; border: 2px dashed rgba(180, 203, 224, 0.55);
+  }
+  .why-grid { border-radius: 22px; overflow: hidden; border: 1.5px solid var(--hair); background: var(--panel); }
+  .wrow { display: grid; grid-template-columns: 310px 1fr 410px 400px; align-items: center; }
+  .wrow > * { padding: 9px 18px; font-size: 23px; line-height: 1.22; color: var(--frost); }
+  .wrow > b { font-family: var(--din); font-weight: 700; font-size: 27px; line-height: 1.1; color: var(--snow); }
+  .wrow > span:nth-child(2) { color: var(--snow); }
+  .wrow + .wrow { border-top: 1.5px solid var(--hair); }
+  .wrow:nth-child(odd):not(.whead) { background: rgba(243, 248, 252, 0.035); }
+  .wrow code { font-family: var(--mono); font-size: 0.9em; color: var(--snow); }
+  .whead { background: var(--panel-2); }
+  .whead > span {
+    padding-top: 11px; padding-bottom: 9px;
+    font-family: var(--din); font-weight: 700; font-size: 22px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ice);
+  }
+  .whead > span:nth-child(3) { color: var(--yellow); }
+  .whead > span:nth-child(4) { color: #ff8a8b; }
 
   /* ---------- overlays: notes, hint, blank ---------- */
   #notes-panel {
@@ -561,10 +592,10 @@
     <!-- Play triangle -->
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 3.5v17a1 1 0 0 0 1.5.86l14-8.5a1 1 0 0 0 0-1.72l-14-8.5A1 1 0 0 0 6 3.5Z"/></symbol>
 
-    <!-- Repo QR code (generated offline; encodes https://github.com/lmartins18/brr-zerker) -->
-    <symbol id="qr-play" viewBox="0 0 41 41">
-      <rect width="41" height="41" fill="#fff"/>
-      <path stroke="#0a1220" d="M4 4.5h7m2 0h5m2 0h2m1 0h2m2 0h1m2 0h7M4 5.5h1m5 0h1m4 0h1m1 0h5m2 0h1m1 0h1m1 0h1m1 0h1m5 0h1M4 6.5h1m1 0h3m1 0h1m1 0h2m1 0h1m1 0h1m2 0h3m7 0h1m1 0h3m1 0h1M4 7.5h1m1 0h3m1 0h1m1 0h3m3 0h1m1 0h1m2 0h4m1 0h1m1 0h1m1 0h3m1 0h1M4 8.5h1m1 0h3m1 0h1m1 0h5m2 0h1m2 0h1m5 0h1m1 0h1m1 0h3m1 0h1M4 9.5h1m5 0h1m1 0h3m2 0h1m1 0h2m3 0h2m2 0h1m1 0h1m5 0h1M4 10.5h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7M12 11.5h1m2 0h2m2 0h1m2 0h1m2 0h2M4 12.5h1m1 0h5m2 0h1m2 0h4m1 0h1m4 0h1m3 0h5M5 13.5h1m1 0h1m1 0h1m1 0h3m4 0h1m3 0h4m1 0h1m2 0h2m1 0h4M10 14.5h1m1 0h2m5 0h2m1 0h1m1 0h2m2 0h1m3 0h1m1 0h2M4 15.5h2m1 0h1m4 0h1m1 0h1m1 0h1m1 0h1m1 0h1m2 0h6m1 0h1m1 0h4M6 16.5h7m1 0h1m1 0h1m5 0h1m2 0h1m2 0h1m3 0h2m1 0h2M9 17.5h1m1 0h1m2 0h1m1 0h1m1 0h4m2 0h1m1 0h2m2 0h1m4 0h2M4 18.5h1m5 0h1m2 0h1m1 0h2m5 0h2m2 0h1m1 0h3m4 0h1M5 19.5h2m1 0h2m1 0h3m1 0h1m4 0h1m1 0h4m1 0h1m1 0h2m2 0h2M4 20.5h3m3 0h1m2 0h1m3 0h2m2 0h1m1 0h1m2 0h1m2 0h1m1 0h2m3 0h1M4 21.5h3m5 0h1m2 0h2m1 0h1m1 0h2m1 0h2m1 0h2m2 0h2m1 0h2m1 0h1M4 22.5h1m1 0h2m2 0h3m3 0h6m4 0h1m2 0h4m1 0h1M6 23.5h3m2 0h3m1 0h1m3 0h1m1 0h4m3 0h7m1 0h1M6 24.5h1m1 0h1m1 0h1m1 0h2m2 0h1m1 0h1m1 0h1m2 0h4m4 0h3M4 25.5h5m4 0h1m1 0h1m2 0h2m2 0h1m2 0h1m1 0h1m2 0h1m2 0h2m1 0h1M4 26.5h1m1 0h5m1 0h3m2 0h1m1 0h2m3 0h1m3 0h3m1 0h4M4 27.5h1m1 0h1m2 0h1m1 0h2m3 0h2m1 0h1m5 0h2m1 0h1m2 0h4M4 28.5h1m1 0h2m2 0h1m1 0h3m2 0h1m1 0h1m1 0h1m6 0h6m1 0h2M12 29.5h1m4 0h1m2 0h1m1 0h2m1 0h2m1 0h1m3 0h1m1 0h3M4 30.5h7m2 0h1m1 0h1m2 0h2m2 0h1m2 0h1m1 0h2m1 0h1m1 0h1m1 0h2M4 31.5h1m5 0h1m1 0h2m4 0h1m1 0h1m4 0h4m3 0h3m1 0h1M4 32.5h1m1 0h3m1 0h1m1 0h1m9 0h2m1 0h1m2 0h6M4 33.5h1m1 0h3m1 0h1m1 0h2m1 0h1m1 0h4m3 0h6m2 0h1m1 0h1m1 0h1M4 34.5h1m1 0h3m1 0h1m1 0h1m1 0h1m1 0h2m3 0h3m1 0h1m1 0h1m2 0h2M4 35.5h1m5 0h1m2 0h1m2 0h3m1 0h1m1 0h6m4 0h3M4 36.5h7m1 0h5m4 0h4m2 0h5m3 0h1"/>
+    <!-- Play QR code (generated offline; encodes https://lmartins18.github.io/brr-zerker/) -->
+    <symbol id="qr-play" viewBox="0 0 37 37">
+      <rect width="37" height="37" fill="#fff"/>
+      <path stroke="#0a1220" d="M4 4.5h7m1 0h1m2 0h2m1 0h1m3 0h1m3 0h7M4 5.5h1m5 0h1m1 0h1m1 0h2m2 0h1m3 0h3m1 0h1m5 0h1M4 6.5h1m1 0h3m1 0h1m1 0h1m1 0h1m1 0h3m1 0h1m1 0h3m1 0h1m1 0h3m1 0h1M4 7.5h1m1 0h3m1 0h1m2 0h1m2 0h2m3 0h1m4 0h1m1 0h3m1 0h1M4 8.5h1m1 0h3m1 0h1m1 0h1m2 0h1m2 0h1m1 0h2m1 0h1m2 0h1m1 0h3m1 0h1M4 9.5h1m5 0h1m2 0h3m2 0h1m2 0h1m2 0h1m1 0h1m5 0h1M4 10.5h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7M14 11.5h1m2 0h1m2 0h1m2 0h2M4 12.5h1m2 0h6m3 0h1m1 0h4m3 0h1m2 0h1m1 0h3M6 13.5h2m1 0h1m1 0h1m2 0h3m2 0h1m2 0h2m1 0h1m1 0h2m1 0h2M7 14.5h4m1 0h4m1 0h3m2 0h1m4 0h1m2 0h1M4 15.5h2m5 0h1m1 0h1m2 0h1m2 0h6m1 0h4m2 0h1M4 16.5h1m2 0h1m2 0h1m4 0h1m2 0h1m3 0h3m1 0h1m5 0h1M4 17.5h3m4 0h1m1 0h1m2 0h1m1 0h5m3 0h7M4 18.5h2m1 0h4m4 0h2m1 0h2m1 0h1m1 0h1m1 0h1m1 0h2m1 0h1m1 0h1M4 19.5h1m2 0h1m5 0h3m6 0h2m1 0h2m1 0h1m1 0h1m1 0h1M4 20.5h4m2 0h4m1 0h2m1 0h1m4 0h2m2 0h1m1 0h1M4 21.5h6m2 0h1m2 0h3m1 0h2m1 0h2m4 0h1m1 0h2M4 22.5h3m1 0h3m2 0h1m2 0h1m2 0h6m3 0h2m2 0h1M4 23.5h2m6 0h1m2 0h2m1 0h2m3 0h2m1 0h2m1 0h2M4 24.5h2m1 0h4m2 0h1m1 0h5m1 0h1m2 0h8M12 25.5h4m2 0h2m1 0h4m3 0h2M4 26.5h7m1 0h3m3 0h2m3 0h2m1 0h1m1 0h2M4 27.5h1m5 0h1m1 0h2m2 0h1m1 0h4m2 0h1m3 0h1m3 0h1M4 28.5h1m1 0h3m1 0h1m1 0h1m2 0h5m2 0h8m1 0h1M4 29.5h1m1 0h3m1 0h1m1 0h5m2 0h4m1 0h2m6 0h1M4 30.5h1m1 0h3m1 0h1m2 0h1m1 0h1m1 0h1m1 0h3m1 0h1m3 0h2m1 0h3M4 31.5h1m5 0h1m3 0h1m1 0h5m2 0h1m2 0h1m1 0h3m1 0h1M4 32.5h7m1 0h3m2 0h1m1 0h1m4 0h1m1 0h1"/>
     </symbol>
     <symbol id="qr-repo" viewBox="0 0 37 37">
       <rect width="37" height="37" fill="#fff"/>
@@ -769,8 +800,8 @@
       </div>
 
       <div class="qr-row">
-        <div class="qr"><svg viewBox="0 0 41 41" shape-rendering="crispEdges" role="img" aria-label="QR code to play in the PVD room"><use href="#qr-play"/></svg></div>
-        <div class="qr-cap"><b>Scan to play</b>Join the #pvd match<br>from your phone.</div>
+        <div class="qr"><svg viewBox="0 0 37 37" shape-rendering="crispEdges" role="img" aria-label="QR code to play Brr-zerker"><use href="#qr-play"/></svg></div>
+        <div class="qr-cap"><b>Scan to play</b>Open it on your phone,<br>hit <b class="inl">Quick match</b>.</div>
       </div>
     </div>
 
@@ -849,8 +880,8 @@
 
   <aside class="notes">
     <ul>
-      <li><b>1:00–3:00 (2 min).</b> "<b>Scan the QR</b>: it drops you into the <b>#pvd</b> match." Game tab (<b>B</b> blanks this screen).</li>
-      <li><b>+0:00–0:20</b> <b>Quick match</b> joins the biggest open match (#pvd once the room has scanned; to be sure, open the #pvd link: the button says Play) → <b>Locker</b> (Snowman, Viking hat) → <b>Ready!</b> New match? "3-2-1 Fight!"</li>
+      <li><b>1:00–3:00 (2 min).</b> "<b>Scan the QR</b> and hit <b>Quick match</b>: we all land in the same live match." Game tab (<b>B</b> blanks this screen).</li>
+      <li><b>+0:00–0:20</b> <b>Quick match</b> joins the busiest open match, or starts one, so everyone ends up together → <b>Locker</b> (Snowman, Viking hat) → <b>Ready!</b> New match? "3-2-1 Fight!"</li>
       <li><b>+0:20–0:50</b> East jump pad onto the stone tower: grab the <b>Avalanche Launcher</b> (minimap). Blast someone: the shockwave throws them across the arena. Blast your feet to snow-jump.</li>
       <li><b>+0:50–1:20</b> Freeze two fast: <b>DOUBLE / TRIPLE FREEZE</b> splash and Santa: "<b>Ho ho ho!</b>" First to 10 freezes or 5:00 gets the podium (don't wait for it).</li>
       <li><b>+1:20–1:40</b> Let someone freeze me: <b>crying Santa</b>, "Ho ho... oh no!", thaw countdown.</li>
@@ -863,37 +894,55 @@
 <!-- ==========================================================
      6 · Tech stack
      ========================================================== -->
-<section class="slide s-stack" data-plan="3:00-3:40" data-title="Tech + multiplayer">
-  <div class="kicker"><span class="dot" style="--c: var(--purple)"><svg class="ico-s"><use href="#i-flake"/></svg></span>Tech stack</div>
+<section class="slide s-stack" data-plan="3:00-3:45" data-title="Tech + why">
+  <div class="kicker"><span class="dot" style="--c: var(--purple)"><svg class="ico-s"><use href="#i-flake"/></svg></span>Tech stack, and why</div>
   <h2 class="title">No game server. <span class="i">Just players.</span></h2>
 
   <div class="cols">
     <div class="layers">
       <div class="panel layer">
         <div class="lname"><span class="dot" style="--c: var(--cyan)"><svg class="ico-s"><use href="#i-eye"/></svg></span>Look</div>
-        <div class="chips"><span class="chip hl">Three.js</span><span class="chip">WebGL2</span><span class="chip">Low-poly</span></div>
+        <div class="lbody">
+          <div class="chips"><span class="chip hl">Three.js</span><span class="chip">WebGL2</span><span class="chip">Low-poly</span></div>
+          <p class="why">Light, runs on iPhone Safari; models built in code</p>
+        </div>
       </div>
       <div class="panel layer">
         <div class="lname"><span class="dot" style="--c: var(--green)"><svg class="ico-s"><use href="#i-hop"/></svg></span>Feel</div>
-        <div class="chips"><span class="chip hl">Own Quake movement</span><span class="chip">Rapier</span><span class="chip">60 Hz</span></div>
+        <div class="lbody">
+          <div class="chips"><span class="chip hl">Own Quake movement</span><span class="chip">Rapier</span><span class="chip">60 Hz</span></div>
+          <p class="why">Feel is the game; Rapier only does collision</p>
+        </div>
       </div>
       <div class="panel layer">
         <div class="lname"><span class="dot" style="--c: var(--orange)"><svg class="ico-s"><use href="#i-mesh"/></svg></span>Netcode</div>
-        <div class="chips"><span class="chip hl">WebRTC</span><span class="chip">Trystero</span><span class="chip">Nostr lobby</span><span class="chip">Match host</span></div>
+        <div class="lbody">
+          <div class="chips"><span class="chip hl">WebRTC</span><span class="chip">Trystero</span><span class="chip">Nostr lobby</span></div>
+          <p class="why">One hop, lost packets skipped, no server to run</p>
+        </div>
       </div>
       <div class="panel layer">
         <div class="lname"><span class="dot" style="--c: var(--purple)"><svg class="ico-s"><use href="#i-sound"/></svg></span>Sound</div>
-        <div class="chips"><span class="chip hl">Web Audio synth</span><span class="chip">Santa voice clips</span></div>
+        <div class="lbody">
+          <div class="chips"><span class="chip hl">Web Audio synth</span><span class="chip">Santa voice clips</span></div>
+          <p class="why">Zero downloads; every hit sounds a bit different</p>
+        </div>
       </div>
       <div class="panel layer">
         <div class="lname"><span class="dot" style="--c: var(--blue)"><svg class="ico-s"><use href="#i-phone"/></svg></span>Ship</div>
-        <div class="chips"><span class="chip hl">PWA</span><span class="chip">Service worker</span><span class="chip">Pages CI</span></div>
+        <div class="lbody">
+          <div class="chips"><span class="chip hl">PWA</span><span class="chip">GitHub Pages</span><span class="chip">Actions</span></div>
+          <p class="why">Install from the browser, no App Store; free HTTPS</p>
+        </div>
       </div>
       <div class="panel layer">
         <div class="lname"><span class="dot" style="--c: var(--steel)"><svg class="ico-s"><use href="#i-cube"/></svg></span>Build</div>
-        <div class="chips"><span class="chip hl">TypeScript</span><span class="chip">Vite</span><span class="chip">200+ Vitest tests</span></div>
+        <div class="lbody">
+          <div class="chips"><span class="chip hl">TypeScript</span><span class="chip">Vite</span><span class="chip">220+ tests</span></div>
+          <p class="why">Two people, many merges: tests gate every deploy</p>
+        </div>
       </div>
-      <p class="acct"><svg class="ico-s" aria-hidden="true"><use href="#i-user"/></svg><span>Accounts: Auth0 + a <code>node:sqlite</code> coins API, built and ready to switch on.</span></p>
+      <p class="acct"><svg class="ico-s" aria-hidden="true"><use href="#i-user"/></svg><span>Optional accounts: Auth0 + <code>node:sqlite</code>, built, not live yet.</span></p>
     </div>
 
     <div class="net-diagram">
@@ -970,11 +1019,11 @@
 
   <aside class="notes">
     <ul>
-      <li><b>3:00–3:40 (40 s).</b> Three.js, low-poly. Movement is our own Quake-style code; Rapier only does collision, at a fixed 60 Hz.</li>
-      <li><b>No game server.</b> Trystero finds players over public Nostr relays (the lobby and Matches list), then WebRTC goes direct. One peer is elected <b>host</b> and runs the match clock; if it leaves, the next one takes over.</li>
-      <li>Every sound effect is synthesized live in Web Audio; Santa's lines are pre-generated edge-tts clips, shipped as files.</li>
-      <li>It's a <b>PWA</b>: the service worker caches the game, so it opens offline. CI ships to GitHub Pages; <b>200+ Vitest tests</b> cover the pure logic.</li>
-      <li>Accounts (Auth0 + <code>node:sqlite</code> coins) are built, <b>not switched on</b> live.</li>
+      <li><b>3:00–3:45 (45 s).</b> Three choices carry this game.</li>
+      <li><b>WebRTC, peer to peer.</b> No game server: players talk directly, one hop instead of two. Positions go over an unordered channel, so a lost update is skipped, not waited for. Nothing to host or pay for, and it's a party game: we trust players. Trystero does the introductions over free Nostr relays.</li>
+      <li><b>Our own movement on Rapier.</b> The feel <i>is</i> the game, and physics engines feel floaty, so we wrote the Quake-style movement. Rapier only does collision, on a fixed 60 Hz tick: a phone and a 144 Hz monitor play the same.</li>
+      <li><b>PWA on GitHub Pages.</b> Install from the browser, no App Store review. Free HTTPS, which WebRTC needs, and every merge is tested and auto-deployed.</li>
+      <li>Rest is on screen; trade-offs are on the <b>backup slide 8</b> for Q&amp;A.</li>
     </ul>
   </aside>
 </section>
@@ -982,7 +1031,7 @@
 <!-- ==========================================================
      8 · What's next
      ========================================================== -->
-<section class="slide s-next" data-plan="3:40-4:15" data-title="What's next">
+<section class="slide s-next" data-plan="3:45-4:20" data-title="What's next">
   <div class="kicker"><span class="dot" style="--c: var(--lime)"><svg class="ico-s"><use href="#i-flake"/></svg></span>What’s next</div>
   <h2 class="title">Next stops.</h2>
 
@@ -1024,7 +1073,7 @@
 
   <aside class="notes">
     <ul>
-      <li><b>3:40–4:15 (35 s).</b> The box is today. Green chips are <b>Andre's</b>: the weapons, pickups and power-ups, the fighters and Locker, the minimap.</li>
+      <li><b>3:45–4:20 (35 s).</b> The box is today. Green chips are <b>Andre's</b>: the weapons, pickups and power-ups, the fighters and Locker, the minimap.</li>
       <li>Honest next stops: <b>bots</b> so a match never feels empty, a <b>TURN relay</b> for strict networks, <b>accounts</b> switched on, a <b>cosmetics shop</b> for coins, then more maps and modes.</li>
     </ul>
   </aside>
@@ -1033,7 +1082,7 @@
 <!-- ==========================================================
      9 · Thanks / links
      ========================================================== -->
-<section class="slide s-thanks" data-plan="4:15-4:30" data-title="Thanks">
+<section class="slide s-thanks" data-plan="4:20-4:35" data-title="Thanks">
   <div class="kicker"><span class="dot" style="--c: var(--yellow)" data-dark><svg class="ico-s"><use href="#i-flake"/></svg></span>Thanks for watching</div>
   <div class="big">Stay <span class="i">frosty.</span></div>
   <p class="thx">Thank you, <b>PVD Code &amp; Coffee</b>!</p>
@@ -1060,8 +1109,92 @@
   </svg>
   <aside class="notes">
     <ul>
-      <li><b>4:15–4:30 (15 s).</b> Thanks, PVD Code &amp; Coffee, and thanks <b>Andre</b>. The QR is the repo; the #pvd match stays open. Questions?</li>
-      <li>30 s spare under <b>5:00</b>: the demo can run long by that much.</li>
+      <li><b>4:20–4:35 (15 s).</b> Thanks, PVD Code &amp; Coffee, and thanks <b>Andre</b>. The QR is the repo; the game stays up, so keep playing. Questions?</li>
+      <li>25 s spare under <b>5:00</b>: the demo can run long by that much.</li>
+      <li>A "why X?" question: <b>→</b> once for the backup slide (choice, why, trade-off, what we didn't pick).</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ==========================================================
+     8 · Backup / Q&A: why these choices (not in the 5:00 plan)
+     ========================================================== -->
+<section class="slide s-why" data-plan="qa" data-title="Why these choices (backup)">
+  <div class="why-head">
+    <div>
+      <div class="kicker"><span class="dot" style="--c: var(--steel)"><svg class="ico-s"><use href="#i-flake"/></svg></span>Backup · Q&amp;A</div>
+      <h2 class="title">Why these <span class="i">choices.</span></h2>
+    </div>
+    <span class="qa-badge">Q&amp;A only · not in the 5-minute talk</span>
+  </div>
+
+  <div class="why-grid" role="table" aria-label="Each technical choice, why we made it, the trade-off we accepted and the alternative we didn't pick">
+    <div class="wrow whead" role="row"><span role="columnheader">Choice</span><span role="columnheader">Why</span><span role="columnheader">Trade-off we accepted</span><span role="columnheader">Not picked</span></div>
+    <div class="wrow" role="row">
+      <b role="cell">Three.js</b>
+      <span role="cell">Light; runs everywhere, iPhone Safari too. Models built in code: no asset pipeline</span>
+      <span role="cell">Simple low-poly art, no editor</span>
+      <span role="cell">Unity WebGL (big, weak on phones) · Babylon.js (heavier)</span>
+    </div>
+    <div class="wrow" role="row">
+      <b role="cell">Own movement on Rapier</b>
+      <span role="cell">The feel is the game; engines feel floaty. Rapier only collides: fast WASM, fixed 60 Hz</span>
+      <span role="cell">Every movement constant is ours to tune</span>
+      <span role="cell">Physics-driven player (floaty) · cannon-es (unmaintained)</span>
+    </div>
+    <div class="wrow" role="row">
+      <b role="cell">WebRTC peer-to-peer</b>
+      <span role="cell">One hop, not two. Lost updates skipped, not waited for (TCP stalls). No server to run</span>
+      <span role="cell">Strict networks need TURN (not yet) · ~8-player mesh</span>
+      <span role="cell">Node / WebSocket server · Colyseus · Photon relays</span>
+    </div>
+    <div class="wrow" role="row">
+      <b role="cell">Trystero</b>
+      <span role="cell">Signaling over free Nostr relays: zero infra. Raw RTCPeerConnection for our own channel</span>
+      <span role="cell">Public relays we don't control</span>
+      <span role="cell">PeerJS (less flexible) · our own signaling server</span>
+    </div>
+    <div class="wrow" role="row">
+      <b role="cell">Players decide</b>
+      <span role="cell">Your moves are instant. The thrower calls hits: what you see is what you hit</span>
+      <span role="cell">Cheating possible · others shown ~100 ms late</span>
+      <span role="cell">Server hit checks + lag compensation</span>
+    </div>
+    <div class="wrow" role="row">
+      <b role="cell">Synth sound + Santa clips</b>
+      <span role="cell">Zero downloads, every hit varies. Announcer: neural voice clips, ~200 KB</span>
+      <span role="cell">Announcer lines fixed ahead of time</span>
+      <span role="cell">Sample files · browser speech voice (robotic)</span>
+    </div>
+    <div class="wrow" role="row">
+      <b role="cell">PWA on GitHub Pages</b>
+      <span role="cell">Install from the browser, no App Store review. Free HTTPS (WebRTC needs it)</span>
+      <span role="cell">iOS ignores some manifest options</span>
+      <span role="cell">Native apps (store review, two codebases)</span>
+    </div>
+    <div class="wrow" role="row">
+      <b role="cell">TypeScript · Vite · Vitest</b>
+      <span role="cell">Types keep two people safe across many merges. 220+ tests gate every deploy</span>
+      <span role="cell">A build step to maintain</span>
+      <span role="cell">Plain JavaScript</span>
+    </div>
+    <div class="wrow" role="row">
+      <b role="cell">Optional accounts</b>
+      <span role="cell">Play first, no forced sign-up. Auth0: no hand-rolled auth. <code>node:sqlite</code>: no DB server</span>
+      <span role="cell">Depends on Auth0 · not live yet</span>
+      <span role="cell">Forced sign-up · our own auth</span>
+    </div>
+  </div>
+
+  <aside class="notes">
+    <ul>
+      <li><b>Backup, Q&amp;A only.</b> Not part of the 5:00 talk: only show it when someone asks "why X?".</li>
+      <li><b>Why not a WebSocket server?</b> WebSockets are TCP: one lost packet holds up everything behind it. Our position channel is unordered with no retransmits, so a lost update is just skipped. And peer to peer is one hop, not two, with no server to host or pay for.</li>
+      <li><b>Cheating?</b> Possible: it's a party game and players are trusted. Each player owns their movement, the thrower decides hits (no lag compensation needed), and victims apply their own damage and announce the freeze. Others are drawn ~100 ms in the past so they look smooth.</li>
+      <li><b>Matchmaking without a server?</b> One shared lobby room. Each match's host is the lowest peer id: everyone agrees with no coordination. The host advertises the match and runs its clock, and hands over automatically if it leaves.</li>
+      <li><b>Strict networks?</b> They need a TURN relay; it isn't deployed yet (it's on the roadmap). Hotspot works today.</li>
+      <li><b>Sound:</b> effects are synthesized live in Web Audio. Santa is pre-generated neural text-to-speech clips (edge-tts), about 200 KB, no runtime API or cost; the built-in browser voice sounded robotic.</li>
+      <li><b>PWA:</b> installs on iPhone, Android and desktop and opens offline into solo play. iOS ignores orientation and true fullscreen in the manifest.</li>
     </ul>
   </aside>
 </section>
@@ -1082,7 +1215,7 @@
    While it still says "PLAY_URL_PLACEHOLDER", the deck shows a
    dashed "play link coming soon" button instead of a link.
    ================================================================= */
-const PLAY_URL = "https://lmartins18.github.io/brr-zerker/#pvd";
+const PLAY_URL = "https://lmartins18.github.io/brr-zerker/";
 const REPO_URL = "https://github.com/lmartins18/brr-zerker";
 
 (function () {
@@ -1159,16 +1292,21 @@ const REPO_URL = "https://github.com/lmartins18/brr-zerker";
 
   const toSec = (t) => { const m = /^(\d+):(\d{2})$/.exec(t || ""); return m ? (+m[1]) * 60 + (+m[2]) : null; };
   const fmt = (sec) => Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+  /* data-plan="qa" marks a backup slide: outside the 5:00 plan, no window of its own */
+  const isQA = (i) => slides[i].dataset.plan === "qa";
+  const planned = slides.map((_, i) => i).filter((i) => !isQA(i));
   function planOf(i) {
     const parts = (slides[i].dataset.plan || "").split("-");
     return { start: toSec(parts[0]), end: toSec(parts[1]) };
   }
+  const talkEnd = planned.length ? planOf(planned[planned.length - 1]).end : 0;
 
   function renderNotes() {
     const n = slides[current].querySelector(".notes");
     nBody.innerHTML = n ? n.innerHTML : "<p>(no notes)</p>";
     const pl = planOf(current);
-    nPlan.textContent = pl.start !== null ? "Plan " + fmt(pl.start) + "–" + fmt(pl.end) : "";
+    nPlan.textContent = isQA(current) ? "Backup · Q&A, not in the 5:00"
+      : pl.start !== null ? "Plan " + fmt(pl.start) + "–" + fmt(pl.end) : "";
     nPos.textContent = "Slide " + (current + 1) + " / " + total + " · " + (slides[current].dataset.title || "");
     const nx = slides[current + 1];
     nNext.textContent = nx ? "Next: " + (nx.dataset.title || "") : "Last slide";
@@ -1177,12 +1315,14 @@ const REPO_URL = "https://github.com/lmartins18/brr-zerker";
     const s = startedAt ? Math.max(0, Math.floor((Date.now() - startedAt) / 1000)) : 0;
     nClock.innerHTML = fmt(s) + " <small>/ " + fmt(TALK_SECONDS) + "</small>";
     const pl = planOf(current);
-    nClock.classList.toggle("over", s > TALK_SECONDS);
-    nClock.classList.toggle("late", s <= TALK_SECONDS && pl.end !== null && s > pl.end);
+    const qa = isQA(current); /* Q&A runs after the talk: no late / over warnings */
+    nClock.classList.toggle("over", !qa && s > TALK_SECONDS);
+    nClock.classList.toggle("late", !qa && s <= TALK_SECONDS && pl.end !== null && s > pl.end);
   }
-  /* Start (or restart) the clock as if we were exactly on plan at the start of slide i */
+  /* Start (or restart) the clock as if we were exactly on plan at the start of slide i.
+     A backup slide counts as "the talk is over" (the last planned slide's end). */
   function syncClock(i) {
-    const st = planOf(i).start;
+    const st = isQA(i) ? talkEnd : planOf(i).start;
     startedAt = Date.now() - (st || 0) * 1000;
   }
   setInterval(tick, 1000);
