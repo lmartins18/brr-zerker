@@ -84,6 +84,15 @@ const snowballs = new Snowballs(arena);
 const combat = new Combat();
 const arsenal = new Arsenal(); // [weapons]
 const pickups = new Pickups(iglooYard.pickups ?? []); // [pickups]
+// [minimap] Pickup spots on the radar, colored by group the way Andre's map showed them
+const PICKUP_MARKER = {
+  weapon: { color: '#e8a33a', shape: 'diamond', size: 4.5 },
+  health: { color: '#e0524a', shape: 'square', size: 3.5 },
+  armor: { color: '#2f7fd8', shape: 'dot', size: 3.5 },
+  ammo: { color: '#8aa3b8', shape: 'dot', size: 2.5 },
+  powerup: { color: '#b43cf0', shape: 'diamond', size: 6 },
+} as const;
+const pickupMarkers = pickups.spots.map((spot) => ({ x: spot.pos[0], z: spot.pos[2], hidden: false, ...PICKUP_MARKER[PICKUPS[spot.kind].group] }));
 // [pickupfx] items on pedestals; a power-up coming back is announced with a positional cue
 const pickupView = new PickupView(pickups.spots, ({ kind, pos }) => {
   if (PICKUPS[kind].group === 'powerup') sfx.powerupSpawn({ x: pos[0], y: pos[1], z: pos[2] });
@@ -96,7 +105,8 @@ let baseSpeed = 1;
 const hud = new Hud();
 const weaponBar = new WeaponBar(); // [weapons]
 const buffBar = new BuffBar(); // [powerups]
-const minimap = new Minimap(document.querySelector('#hud')!, iglooYard); // [minimap]
+const minimap = new Minimap(iglooYard); // [minimap] heading-up radar; pickups shown via setMarkers below
+minimap.setMarkers(pickupMarkers); // [minimap] read every frame, so hiding a marker needs no rebuild
 const footsteps = new Footsteps(sfx); // [fx]
 sfx.onMuteChange = (muted) => hud.feed(muted ? 'Sound off (M)' : 'Sound on (M)'); // [fx]
 account.init(); // [account] coin counter + optional login (hidden without VITE_AUTH0_* config)
@@ -587,6 +597,8 @@ if (import.meta.env.DEV) {
       streaks, // [streaks]
       splash, // [streaks]
       streakFreeze, // [streaks]
+      remoteFor, // [minimap] lets tests add a remote player
+      minimap, // [minimap]
       matchSync, // [match]
       matchHud, // [match]
       get session() {
@@ -765,10 +777,11 @@ renderer.setAnimationLoop((time) => {
   snowballView.sync(snowballs.active, alpha * TICK);
   weaponBar.update(arsenal); // [weapons]
   hud.update(frameTime, Math.hypot(player.velocity.x, player.velocity.z));
-  if (!menus.open) minimap.update(frameTime, { x: player.position.x, z: player.position.z, yaw: input.yaw }, [...remotes.values()].map((e) => e.remote), pickups); // [minimap]
+  pickupMarkers.forEach((marker, i) => (marker.hidden = !pickups.available(i))); // [minimap] taken pickups vanish
   hud.setHealth(combat.health, combat.maxHealth); // [abilities] catches Snowpack expiry; no-op when unchanged
   hud.setPack(combat.snowpack.stacks, combat.snowpack.fraction); // [abilities]
   buffBar.update(combat.armor, buffs.timers()); // [powerups]
   hud.setAbility(player.ability && ABILITY[player.ability].name, player.abilityCooldown); // [abilities]
+  minimap.update(player, remotes, now, input.yaw); // [minimap] input.yaw: same look the camera uses this frame
   renderer.render(scene, camera);
 });

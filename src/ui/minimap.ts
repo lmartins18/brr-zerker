@@ -1,269 +1,335 @@
-// HUD minimap: north-up, the whole arena always in view. The arena is only 60×60 m, so a fixed map
-// keeps landmarks where players learned them; your arrow turns instead of the world.
-// The map art is drawn once to an offscreen canvas; each frame blits it and draws the moving bits.
-
-import { Euler, Vector3 } from 'three';
-import { PICKUPS, type PickupDef } from '../content/pickups';
 import type { MapData } from '../content/maps/types';
-import type { Pickups } from '../sim/pickups';
 import './minimap.css';
+import { blockFootprint, blockTop, type Bounds, clampToRadius, isFloor, mapBounds, type MinimapPoint, worldToMinimap } from './minimapMath';
 
-interface Remote {
-  position: { x: number; z: number };
-  frozen: boolean;
-  /** Set by the Whiteout power-up when present. */
-  invisible?: boolean;
+/** Meters from the center of the minimap to its rim. */
+const RANGE = 30;
+/** Static layer resolution (pixels per meter). Drawn once, then scaled and rotated each frame. */
+const LAYER_PPM = 10;
+/** Skip redraws closer together than this (~75 Hz cap: every frame at 60 Hz, every other one at 120/144 Hz). */
+const MIN_REDRAW_MS = 13;
+/** Matches the camera's horizontal field of view (main.ts HORIZONTAL_FOV), for the view cone. */
+const VIEW_CONE = (100 * Math.PI) / 180;
+const TAU = Math.PI * 2;
+
+const BACKGROUND = 'rgba(16, 36, 56, 0.62)';
+const FLOOR = 'rgba(226, 240, 250, 0.2)';
+const GRID = 'rgba(255, 255, 255, 0.07)';
+const ICE = 'rgba(140, 215, 255, 0.42)';
+const ICE_EDGE = 'rgba(191, 230, 255, 0.75)';
+const PAD = '#4fc3f7';
+const OUTLINE = 'rgba(16, 36, 56, 0.7)';
+const IGLOO = 'rgba(255, 255, 255, 0.95)';
+const ENEMY = '#ff5a3c';
+const FROZEN = '#bfe9ff';
+const SELF = '#ffffff';
+const SELF_EDGE = '#0b6fa8';
+
+/** Something to pin on the minimap, e.g. a weapon pickup. */
+export interface MinimapMarker {
+  x: number;
+  z: number;
+  /** CSS color; defaults to gold. */
+  color?: string;
+  shape?: 'dot' | 'diamond' | 'square';
+  /** Radius in CSS pixels; defaults to 4. */
+  size?: number;
+  /** Hidden markers are skipped, so a pickup can toggle without rebuilding the list. */
+  hidden?: boolean;
+  /** Keep it on the rim when out of range (by default it's hidden). */
+  pinned?: boolean;
 }
 
-/** Tallest block height the tint scale goes up to (tower tops). */
-const TINT_TOP = 6;
-const GROUP_COLOR: Record<PickupDef['group'], string> = {
-  weapon: '#e8a33a',
-  health: '#e0524a',
-  armor: '#2f7fd8',
-  ammo: '#8aa3b8',
-  powerup: '#b43cf0',
-};
+/** What the minimap reads from the local player (Player fits). */
+export interface MinimapViewer {
+  readonly position: { readonly x: number; readonly z: number };
+  readonly yaw: number;
+}
 
+/** What the minimap reads from another player (RemotePlayer fits). */
+export interface MinimapRemote {
+  readonly position: { readonly x: number; readonly z: number };
+  readonly frozen: boolean;
+  readonly visible: boolean;
+  isActive(now: number): boolean;
+}
+
+/**
+ * Heading-up radar in the HUD: the arena (pre-rendered once) turns around you so your facing is always up,
+ * other players are dots (frozen ones a faded snowflake), plus optional markers. Lives in #hud, so it hides
+ * behind the menus with the rest of the HUD.
+ */
 export class Minimap {
-  private readonly box = document.createElement('div');
-  private readonly canvas = document.createElement('canvas');
-  private readonly ctx = this.canvas.getContext('2d')!;
-  private readonly base = document.createElement('canvas');
-  private readonly map: MapData;
-  private readonly min = { x: 0, z: 0 };
-  private span = 1;
-  private px = 0;
-  private time = 0;
+  readonly element = document.createElement('canvas');
+  private readonly ctx: CanvasRenderingContext2D;
+  private readonly layer = document.createElement('canvas');
+  private readonly bounds: Bounds;
+  private readonly root: HTMLElement;
+  private markers: readonly MinimapMarker[] = [];
+  /** Backing-store size in device pixels, and device pixels per CSS pixel. */
+  private size = 0;
+  private dpr = 1;
+  private cone: CanvasGradient | null = null;
+  private lastDraw = -Infinity;
+  // Per-frame state for drawRemote, so the remotes Map can be walked with a prebuilt callback (no allocations)
+  private readonly point: MinimapPoint = { x: 0, y: 0 };
+  private viewX = 0;
+  private viewZ = 0;
+  private viewYaw = 0;
+  private scale = 1;
+  private radius = 0;
+  private now = 0;
 
-  constructor(parent: HTMLElement, map: MapData) {
-    this.map = map;
-    this.box.id = 'minimap';
-    this.box.append(this.canvas);
-    parent.append(this.box);
-    this.fitBounds();
+  constructor(map: MapData, root = document.querySelector<HTMLElement>('#hud')!) {
+    this.root = root;
+    this.element.id = 'minimap';
+    this.element.setAttribute('aria-hidden', 'true');
+    this.ctx = this.element.getContext('2d')!;
+    this.bounds = mapBounds(map);
+    this.renderLayer(map);
+    root.append(this.element);
+    // CSS decides the size (170 px, 110 px on phones); match the backing store to it
+    new ResizeObserver(() => this.resize()).observe(this.element);
+    this.resize();
   }
 
-  /** Call once per rendered frame. */
-  update(dt: number, me: { x: number; z: number; yaw: number }, remotes: Iterable<Remote>, pickups: Pickups) {
-    this.time += dt;
-    if (!this.resize()) return;
-    const c = this.ctx;
-    const s = this.px / this.span;
-    c.setTransform(1, 0, 0, 1, 0, 0);
-    c.clearRect(0, 0, this.px, this.px);
-    c.drawImage(this.base, 0, 0);
-    c.setTransform(s, 0, 0, s, -this.min.x * s, -this.min.z * s);
+  /**
+   * Markers drawn above the arena and under the players, e.g. weapon pickups. The array is read every frame,
+   * so it can be updated in place (or swapped by calling this again).
+   */
+  setMarkers(markers: readonly MinimapMarker[] | null) {
+    this.markers = markers ?? [];
+  }
 
-    pickups.spots.forEach((spot, i) => {
-      if (pickups.available(i)) this.drawPickup(spot.pos[0], spot.pos[2], PICKUPS[spot.kind].group);
-    });
+  /** Call every frame; it redraws at most ~75 times a second, and not at all while the HUD is hidden. */
+  update(viewer: MinimapViewer, remotes: ReadonlyMap<string, { remote: MinimapRemote }>, now: number, yaw = viewer.yaw) {
+    if (this.root.hidden || this.size === 0 || now - this.lastDraw < MIN_REDRAW_MS) return;
+    this.lastDraw = now;
+    const ctx = this.ctx;
+    const size = this.size;
+    const r = size / 2;
+    this.radius = r;
+    this.scale = r / RANGE;
+    this.viewX = viewer.position.x;
+    this.viewZ = viewer.position.z;
+    this.viewYaw = yaw;
+    this.now = now;
 
-    for (const r of remotes) {
-      if (r.frozen || r.invisible) continue;
-      this.dot(r.position.x, r.position.z, 1.5, '#d23c34');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, size, size);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(r, r, r, 0, TAU);
+    ctx.clip();
+    ctx.fillStyle = BACKGROUND;
+    ctx.fillRect(0, 0, size, size);
+
+    // Arena: world (x, z) in meters → rotated about the viewer → minimap pixels (same math as worldToMinimap)
+    ctx.translate(r, r);
+    ctx.rotate(yaw);
+    ctx.scale(this.scale, this.scale);
+    ctx.translate(-this.viewX, -this.viewZ);
+    const b = this.bounds;
+    ctx.drawImage(this.layer, b.minX, b.minZ, b.maxX - b.minX, b.maxZ - b.minZ);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+    // View cone, always pointing up
+    if (this.cone) {
+      ctx.fillStyle = this.cone;
+      ctx.beginPath();
+      ctx.moveTo(r, r);
+      ctx.arc(r, r, r, -Math.PI / 2 - VIEW_CONE / 2, -Math.PI / 2 + VIEW_CONE / 2);
+      ctx.closePath();
+      ctx.fill();
     }
 
-    // You: an arrow pointing where you face (yaw 0 looks toward -z, which is up)
-    c.save();
-    c.translate(me.x, me.z);
-    c.rotate(-me.yaw);
-    c.beginPath();
-    c.moveTo(0, -3.2);
-    c.lineTo(2.2, 2.3);
-    c.lineTo(0, 1.1);
-    c.lineTo(-2.2, 2.3);
-    c.closePath();
-    c.fillStyle = '#ffffff';
-    c.strokeStyle = '#0b6fa8';
-    c.lineWidth = 0.9;
-    c.lineJoin = 'round';
-    c.stroke();
-    c.fill();
-    c.restore();
+    for (let i = 0; i < this.markers.length; i++) this.drawMarker(this.markers[i]);
+    remotes.forEach(this.drawRemote);
+    ctx.restore();
+    this.drawSelf();
   }
 
-  private drawPickup(x: number, z: number, group: PickupDef['group']) {
-    const c = this.ctx;
-    const color = GROUP_COLOR[group];
-    if (group === 'powerup') {
-      // Pulsing halo so power-ups stand out from everything else
-      const pulse = 0.5 + 0.5 * Math.sin(this.time * 4);
-      c.beginPath();
-      c.arc(x, z, 2.4 + pulse * 1.2, 0, Math.PI * 2);
-      c.fillStyle = `rgba(180, 60, 240, ${0.22 + pulse * 0.2})`;
-      c.fill();
-      this.star(x, z, 2.3, color);
-    } else if (group === 'weapon') {
-      this.diamond(x, z, 1.7, color);
-    } else if (group === 'health') {
-      c.fillStyle = color;
-      c.fillRect(x - 0.55, z - 1.5, 1.1, 3);
-      c.fillRect(x - 1.5, z - 0.55, 3, 1.1);
+  private readonly drawRemote = ({ remote }: { remote: MinimapRemote }) => {
+    if (!remote.visible || !remote.isActive(this.now)) return;
+    const p = this.project(remote.position.x, remote.position.z);
+    const outside = clampToRadius(p, this.radius - 4 * this.dpr);
+    const ctx = this.ctx;
+    const x = this.radius + p.x;
+    const y = this.radius + p.y;
+    ctx.globalAlpha = outside ? 0.6 : 1;
+    if (remote.frozen) {
+      this.drawSnowflake(x, y, (outside ? 4 : 5.5) * this.dpr);
     } else {
-      this.dot(x, z, group === 'armor' ? 1.2 : 0.95, color);
+      ctx.beginPath();
+      ctx.arc(x, y, (outside ? 3 : 4) * this.dpr, 0, TAU);
+      ctx.fillStyle = ENEMY;
+      ctx.fill();
+      ctx.lineWidth = 1.5 * this.dpr;
+      ctx.strokeStyle = SELF;
+      ctx.stroke();
     }
-  }
-
-  private dot(x: number, z: number, r: number, fill: string) {
-    const c = this.ctx;
-    c.beginPath();
-    c.arc(x, z, r, 0, Math.PI * 2);
-    c.fillStyle = fill;
-    c.strokeStyle = 'rgba(255,255,255,0.95)';
-    c.lineWidth = 0.4;
-    c.fill();
-    c.stroke();
-  }
-
-  private diamond(x: number, z: number, r: number, fill: string) {
-    const c = this.ctx;
-    c.beginPath();
-    c.moveTo(x, z - r);
-    c.lineTo(x + r, z);
-    c.lineTo(x, z + r);
-    c.lineTo(x - r, z);
-    c.closePath();
-    c.fillStyle = fill;
-    c.strokeStyle = 'rgba(255,255,255,0.95)';
-    c.lineWidth = 0.35;
-    c.fill();
-    c.stroke();
-  }
-
-  private star(x: number, z: number, r: number, fill: string) {
-    const c = this.ctx;
-    c.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
-      const k = i % 2 ? r * 0.45 : r;
-      c.lineTo(x + Math.cos(a) * k, z + Math.sin(a) * k);
-    }
-    c.closePath();
-    c.fillStyle = fill;
-    c.strokeStyle = 'rgba(255,255,255,0.95)';
-    c.lineWidth = 0.35;
-    c.fill();
-    c.stroke();
-  }
-
-  /** Matches the canvas to its CSS size. Returns false while hidden (zero size). */
-  private resize(): boolean {
-    const css = this.canvas.clientWidth;
-    if (!css) return false;
-    const px = Math.round(css * Math.min(window.devicePixelRatio || 1, 2));
-    if (px !== this.px) {
-      this.px = this.canvas.width = this.canvas.height = this.base.width = this.base.height = px;
-      this.drawBase();
-    }
-    return true;
-  }
-
-  private fitBounds() {
-    let minX = Infinity;
-    let minZ = Infinity;
-    let maxX = -Infinity;
-    let maxZ = -Infinity;
-    for (const b of this.map.blocks) {
-      for (const [x, , z] of footprint(b.pos, b.size, b.rot)) {
-        minX = Math.min(minX, x);
-        maxX = Math.max(maxX, x);
-        minZ = Math.min(minZ, z);
-        maxZ = Math.max(maxZ, z);
-      }
-    }
-    this.span = Math.max(maxX - minX, maxZ - minZ, 1);
-    this.min.x = (minX + maxX) / 2 - this.span / 2;
-    this.min.z = (minZ + maxZ) / 2 - this.span / 2;
-  }
-
-  /** The map art: ground, ice, blocks tinted by height, igloos, jump pads. */
-  private drawBase() {
-    const c = this.base.getContext('2d')!;
-    const s = this.px / this.span;
-    c.setTransform(1, 0, 0, 1, 0, 0);
-    c.fillStyle = '#eef4f9';
-    c.fillRect(0, 0, this.px, this.px);
-    c.setTransform(s, 0, 0, s, -this.min.x * s, -this.min.z * s);
-
-    c.fillStyle = 'rgba(140, 210, 245, 0.55)';
-    for (const ice of this.map.ice) {
-      c.fillRect(ice.min[0], ice.min[1], ice.max[0] - ice.min[0], ice.max[1] - ice.min[1]);
-    }
-
-    // Lowest first so towers draw over ramps and the floor
-    const blocks = this.map.blocks
-      .map((b) => {
-        const pts = footprint(b.pos, b.size, b.rot);
-        return { pts, top: Math.max(...pts.map((p) => p[1])) };
-      })
-      .filter((b) => b.top > 0.05) // the floor itself is the background
-      .sort((a, b) => a.top - b.top);
-    for (const b of blocks) {
-      const hull = convexHull(b.pts.map(([x, , z]) => [x, z] as [number, number]));
-      const t = Math.min(1, b.top / TINT_TOP);
-      c.beginPath();
-      hull.forEach(([x, z], i) => (i ? c.lineTo(x, z) : c.moveTo(x, z)));
-      c.closePath();
-      c.fillStyle = `rgb(${mix(196, 64, t)}, ${mix(214, 102, t)}, ${mix(230, 140, t)})`;
-      c.strokeStyle = 'rgba(18, 48, 74, 0.35)';
-      c.lineWidth = 0.25;
-      c.fill();
-      c.stroke();
-    }
-
-    for (const d of this.map.domes) {
-      c.beginPath();
-      c.arc(d.pos[0], d.pos[2], d.radius, 0, Math.PI * 2);
-      c.fillStyle = '#ffffff';
-      c.strokeStyle = 'rgba(18, 48, 74, 0.35)';
-      c.lineWidth = 0.3;
-      c.fill();
-      c.stroke();
-    }
-
-    for (const pad of this.map.jumpPads) {
-      c.beginPath();
-      c.arc(pad.pos[0], pad.pos[2], pad.radius, 0, Math.PI * 2);
-      c.strokeStyle = '#1f7fc4';
-      c.lineWidth = 0.45;
-      c.stroke();
-      c.beginPath();
-      c.arc(pad.pos[0], pad.pos[2], pad.radius * 0.35, 0, Math.PI * 2);
-      c.fillStyle = '#1f7fc4';
-      c.fill();
-    }
-  }
-}
-
-const mix = (a: number, b: number, t: number) => Math.round(a + (b - a) * t);
-
-/** The 8 corners of a (possibly rotated) box, in world space. */
-function footprint(pos: number[], size: number[], rot?: number[]): [number, number, number][] {
-  const euler = new Euler(...((rot ?? [0, 0, 0]) as [number, number, number]));
-  const v = new Vector3();
-  const out: [number, number, number][] = [];
-  for (const sx of [-0.5, 0.5])
-    for (const sy of [-0.5, 0.5])
-      for (const sz of [-0.5, 0.5]) {
-        v.set(sx * size[0], sy * size[1], sz * size[2]).applyEuler(euler);
-        out.push([pos[0] + v.x, pos[1] + v.y, pos[2] + v.z]);
-      }
-  return out;
-}
-
-/** Monotone-chain convex hull: the outline of a rotated box seen from above. */
-function convexHull(points: [number, number][]): [number, number][] {
-  const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const cross = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const half = (list: [number, number][]) => {
-    const out: [number, number][] = [];
-    for (const pt of list) {
-      while (out.length >= 2 && cross(out[out.length - 2], out[out.length - 1], pt) <= 0) out.pop();
-      out.push(pt);
-    }
-    out.pop();
-    return out;
+    ctx.globalAlpha = 1;
   };
-  return [...half(p), ...half([...p].reverse())];
+
+  private drawMarker(marker: MinimapMarker) {
+    if (marker.hidden) return;
+    const p = this.project(marker.x, marker.z);
+    const s = (marker.size ?? 4) * this.dpr;
+    if (clampToRadius(p, this.radius - s) && !marker.pinned) return;
+    const ctx = this.ctx;
+    const x = this.radius + p.x;
+    const y = this.radius + p.y;
+    ctx.beginPath();
+    if (marker.shape === 'diamond') {
+      ctx.moveTo(x, y - s);
+      ctx.lineTo(x + s, y);
+      ctx.lineTo(x, y + s);
+      ctx.lineTo(x - s, y);
+      ctx.closePath();
+    } else if (marker.shape === 'square') {
+      ctx.rect(x - s * 0.8, y - s * 0.8, s * 1.6, s * 1.6);
+    } else {
+      ctx.arc(x, y, s, 0, TAU);
+    }
+    ctx.fillStyle = marker.color ?? '#ffd34d';
+    ctx.fill();
+    ctx.lineWidth = 1.25 * this.dpr;
+    ctx.strokeStyle = OUTLINE;
+    ctx.stroke();
+  }
+
+  /** Six-armed flake: a dark halo, then light strokes on top. */
+  private drawSnowflake(x: number, y: number, arm: number) {
+    const ctx = this.ctx;
+    ctx.lineCap = 'round';
+    for (let pass = 0; pass < 2; pass++) {
+      ctx.beginPath();
+      for (let i = 0; i < 3; i++) {
+        const a = (i * Math.PI) / 3 + Math.PI / 2;
+        const dx = Math.cos(a) * arm;
+        const dy = Math.sin(a) * arm;
+        ctx.moveTo(x - dx, y - dy);
+        ctx.lineTo(x + dx, y + dy);
+      }
+      ctx.lineWidth = (pass === 0 ? 3.5 : 1.6) * this.dpr;
+      ctx.strokeStyle = pass === 0 ? OUTLINE : FROZEN;
+      ctx.stroke();
+    }
+  }
+
+  /** You: an arrow at the center, always pointing up. */
+  private drawSelf() {
+    const ctx = this.ctx;
+    const r = this.radius;
+    const s = (this.size / this.dpr >= 140 ? 1.15 : 1) * this.dpr;
+    ctx.beginPath();
+    ctx.moveTo(r, r - 7 * s);
+    ctx.lineTo(r + 5.5 * s, r + 6 * s);
+    ctx.lineTo(r, r + 3 * s);
+    ctx.lineTo(r - 5.5 * s, r + 6 * s);
+    ctx.closePath();
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 2 * this.dpr;
+    ctx.strokeStyle = SELF_EDGE;
+    ctx.stroke();
+    ctx.fillStyle = SELF;
+    ctx.fill();
+  }
+
+  private project(x: number, z: number) {
+    return worldToMinimap(x - this.viewX, z - this.viewZ, this.viewYaw, this.scale, this.point);
+  }
+
+  private resize() {
+    this.dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const css = this.element.clientWidth;
+    const size = Math.round(css * this.dpr);
+    if (size === this.size) return;
+    this.size = this.element.width = this.element.height = size;
+    const r = size / 2;
+    this.cone = this.ctx.createRadialGradient(r, r, 0, r, r, r);
+    this.cone.addColorStop(0, 'rgba(255, 255, 255, 0.28)');
+    this.cone.addColorStop(1, 'rgba(255, 255, 255, 0.04)');
+    this.lastDraw = -Infinity;
+  }
+
+  /** The arena, top-down with −Z up, drawn once at LAYER_PPM. */
+  private renderLayer(map: MapData) {
+    const b = this.bounds;
+    this.layer.width = Math.ceil((b.maxX - b.minX) * LAYER_PPM);
+    this.layer.height = Math.ceil((b.maxZ - b.minZ) * LAYER_PPM);
+    const ctx = this.layer.getContext('2d')!;
+    // Draw in meters
+    ctx.setTransform(LAYER_PPM, 0, 0, LAYER_PPM, -b.minX * LAYER_PPM, -b.minZ * LAYER_PPM);
+    ctx.lineJoin = 'round';
+
+    const floors = map.blocks.filter(isFloor);
+    ctx.fillStyle = FLOOR;
+    for (const floor of floors) ctx.fillRect(floor.pos[0] - floor.size[0] / 2, floor.pos[2] - floor.size[2] / 2, floor.size[0], floor.size[2]);
+
+    // Faint 10 m grid over the floor, so turning and moving read even in open snow
+    ctx.strokeStyle = GRID;
+    ctx.lineWidth = 0.12;
+    ctx.beginPath();
+    for (const floor of floors) {
+      const x0 = floor.pos[0] - floor.size[0] / 2;
+      const z0 = floor.pos[2] - floor.size[2] / 2;
+      for (let x = Math.ceil(x0 / 10) * 10; x <= x0 + floor.size[0]; x += 10) {
+        ctx.moveTo(x, z0);
+        ctx.lineTo(x, z0 + floor.size[2]);
+      }
+      for (let z = Math.ceil(z0 / 10) * 10; z <= z0 + floor.size[2]; z += 10) {
+        ctx.moveTo(x0, z);
+        ctx.lineTo(x0 + floor.size[0], z);
+      }
+    }
+    ctx.stroke();
+
+    for (const zone of map.ice) {
+      ctx.fillStyle = ICE;
+      ctx.fillRect(zone.min[0], zone.min[1], zone.max[0] - zone.min[0], zone.max[1] - zone.min[1]);
+      ctx.strokeStyle = ICE_EDGE;
+      ctx.lineWidth = 0.2;
+      ctx.strokeRect(zone.min[0], zone.min[1], zone.max[0] - zone.min[0], zone.max[1] - zone.min[1]);
+    }
+
+    for (const pad of map.jumpPads) {
+      ctx.beginPath();
+      ctx.arc(pad.pos[0], pad.pos[2], pad.radius, 0, TAU);
+      ctx.strokeStyle = PAD;
+      ctx.lineWidth = 0.45;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(pad.pos[0], pad.pos[2], pad.radius * 0.3, 0, TAU);
+      ctx.fillStyle = PAD;
+      ctx.fill();
+    }
+
+    // Low cover first, so taller blocks (platform, towers, walls) draw over ramps and the floor
+    const solids = map.blocks.filter((block) => !isFloor(block)).sort((a, b) => blockTop(a) - blockTop(b));
+    for (const block of solids) {
+      const outline = blockFootprint(block);
+      ctx.beginPath();
+      outline.forEach(([x, z], i) => (i ? ctx.lineTo(x, z) : ctx.moveTo(x, z)));
+      ctx.closePath();
+      // Taller blocks read more solid; ramps and low walls are lighter
+      ctx.globalAlpha = block.rot ? 0.6 : blockTop(block) >= 2.5 ? 0.95 : 0.8;
+      ctx.fillStyle = `#${block.color.toString(16).padStart(6, '0')}`;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = OUTLINE;
+      ctx.lineWidth = 0.15;
+      ctx.stroke();
+    }
+
+    for (const dome of map.domes) {
+      ctx.beginPath();
+      ctx.arc(dome.pos[0], dome.pos[2], dome.radius, 0, TAU);
+      ctx.fillStyle = IGLOO;
+      ctx.fill();
+      ctx.strokeStyle = OUTLINE;
+      ctx.lineWidth = 0.18;
+      ctx.stroke();
+    }
+  }
 }

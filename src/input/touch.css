@@ -36,9 +36,11 @@
   right: calc(var(--safe-right) + 16px);
 }
 
+/* [minimap] Right of the minimap, and narrow enough to stay clear of the pause button */
 .brr-touch #feed {
   top: calc(var(--safe-top) + 36px);
-  left: calc(var(--safe-left) + 16px);
+  left: calc(var(--safe-left) + 138px);
+  max-width: calc(50vw - 32px - 138px - var(--safe-left));
 }
 
 .brr-touch #fps {
